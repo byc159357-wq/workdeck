@@ -1,6 +1,26 @@
+# 依赖
 node_modules/
-out/
+
+# 构建/编译产物
 dist/
+dist-p10/
+out/
+build/
+
+# Electron 运行时产物
+resources/
+locales/
+*.pak
+*.dll
+blob.bin
+*.dat
+
+# 可执行与安装相关
+*.exe
+*.tgz
+electron-updater-*.tgz
+
+# 日志
 *.log
 .DS_Store
 Thumbs.db
