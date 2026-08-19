@@ -1,0 +1,454 @@
+/* Workdeck design tokens — Strict Black & White */
+:root {
+  /* ---------- Colors: pure black / white / greys only ---------- */
+  --bg: #000000;
+  --surface-0: rgba(28, 28, 30, 0.6);
+  --surface-1: rgba(36, 36, 39, 0.78);
+  --surface-2: rgba(46, 46, 50, 0.9);
+  --border: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.2);
+  --text-1: #ffffff;
+  --text-2: #ababb1;
+  --text-3: #717175;
+
+  /* Accent = pure contrast (white on dark / black on light). */
+  --accent: #ffffff;
+  --accent-hover: #d6d6db;
+  --accent-soft: rgba(255, 255, 255, 0.1);
+
+  /* Status colours kept only for function (desaturated); the system
+     reads black/white/grey overall. */
+  --danger: #e5484d;
+  --danger-soft: rgba(229, 72, 77, 0.12);
+  --success: #30a46c;
+  --success-soft: rgba(48, 164, 108, 0.12);
+  --warning: #f5a524;
+  --warning-soft: rgba(245, 165, 36, 0.12);
+
+  /* ---------- Grey scale (neutral chrome) ---------- */
+  --metal-0: #ffffff;
+  --metal-1: #e8e8ea;
+  --metal-2: #c4c4c9;
+  --metal-3: #6e6e73;
+  --metal-4: #1c1c1e;
+  --metal-edge: linear-gradient(160deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.06) 45%, rgba(0, 0, 0, 0.3));
+
+  /* ---------- Semantic surfaces (theme-aware) ---------- */
+  --hover-bg: rgba(255, 255, 255, 0.07);
+  --subtle-bg: rgba(255, 255, 255, 0.09);
+  --selected-bg: rgba(232, 234, 237, 0.16);
+  --selected-border: rgba(232, 234, 237, 0.5);
+  --skeleton-a: rgba(255, 255, 255, 0.04);
+  --skeleton-b: rgba(255, 255, 255, 0.1);
+  --chat-user-bg: rgba(232, 234, 237, 0.1);
+  --chat-ai-bg: rgba(255, 255, 255, 0.035);
+
+  /* ---------- Typography (16px base) ---------- */
+  /* Latin stays on Segoe UI Variable (native Windows); CJK prefers PingFang SC,
+     falls back to Microsoft YaHei. Zero-bundle: we do not ship font files. */
+  --font-ui: 'Segoe UI Variable', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono: 'Cascadia Code', Consolas, monospace;
+  --fs-display: 1.875rem; /* 30px */
+  --fs-title: 1.25rem; /* 20px */
+  --fs-body: 0.875rem; /* 14px */
+  --fs-body-sm: 0.8125rem; /* 13px */
+  --fs-caption: 0.75rem; /* 12px */
+  --fs-micro: 0.6875rem; /* 11px */
+  --lh-tight: 1.25;
+  --lh-body: 1.55;
+
+  /* ---------- Typography: Apple-style negative tracking (tightens with size) ---------- */
+  --tr-display: -0.02em; /* headlines */
+  --tr-title: -0.015em; /* section titles */
+  --tr-body: -0.011em; /* body */
+  --tr-caption: -0.01em; /* captions / meta */
+
+  /* ---------- Radius: three-tier system (card 16 / control 8 / pill) ---------- */
+  --radius-lg: 1rem; /* 16px — cards, popovers */
+  --radius-md: 0.5rem; /* 8px — buttons, inputs, rows */
+  --radius-sm: 0.375rem; /* 6px — tiny inline elements */
+  --radius-pill: 999px;
+
+  /* ---------- Shadows (overlays only) ---------- */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.2), 0 4px 12px rgba(0, 0, 0, 0.18);
+  --shadow-card-hover: 0 4px 8px rgba(0, 0, 0, 0.25), 0 16px 32px rgba(0, 0, 0, 0.22);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.35);
+
+  /* ---------- Glass ---------- */
+  --glass-blur: 20px;
+  --glass-saturate: 1.4;
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+  /* ---------- Liquid Glass → Liquid Metal (iOS 26 style, silver chrome) ---------- */
+  --lg-blur: 24px;
+  --lg-saturate: 1.15;
+  --lg-ease: cubic-bezier(0.22, 1, 0.36, 1); /* easeOutQuint — smooth settle, no overshoot */
+  --lg-sheen: linear-gradient(
+    105deg,
+    transparent 38%,
+    rgba(255, 255, 255, 0.3) 50%,
+    transparent 62%
+  );
+  --lg-glow-dark: rgba(255, 255, 255, 0.1);
+  --lg-glow-light: rgba(255, 255, 255, 0.65);
+  --lg-tint-dark: rgba(232, 234, 237, 0.06); /* silver refraction wash (dark theme) */
+  --lg-tint-light: rgba(120, 126, 138, 0.07); /* steel refraction wash (light theme) */
+  --lg-tint: var(--lg-tint-dark);
+  --lg-inset-hi: inset 0 1px 0 rgba(255, 255, 255, 0.2); /* top light edge = metal thickness */
+  --lg-inset-hi-hover: inset 0 1px 0 rgba(255, 255, 255, 0.34); /* brighter on hover */
+  --lg-inset-lo: inset 0 -1px 0 rgba(0, 0, 0, 0.08); /* bottom rim = refraction */
+  --lg-shadow-idle: 0 2px 4px rgba(10, 12, 16, 0.1), 0 12px 32px rgba(10, 12, 16, 0.16);
+  /* Hover shadow is deliberately subtle: perceived depth comes from the
+     inset highlight + glow + sheen, not from a big drop shadow. */
+  --lg-shadow-hover: 0 2px 6px rgba(10, 12, 16, 0.14), 0 10px 24px rgba(10, 12, 16, 0.14);
+
+  /* ---------- Layout chrome (titlebar / workspace backdrop) ---------- */
+  --titlebar-bg: rgba(20, 21, 26, 0.4);
+  --workspace-bg: transparent;
+
+  /* ---------- Density (Default) ---------- */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --row-h: 2.75rem; /* 44px list rows */
+  --thumb: 5rem; /* 80px thumbnail grid */
+  --panel-w: 18.5rem; /* context panel 296px */
+  --sidebar-w: 14.5rem; /* 232px */
+  --dock-w: 5.25rem; /* 84px */
+
+  /* ---------- Motion: duration scale (5 steps, 50-400ms) ---------- */
+  --dur-instant: 50ms;
+  --dur-fast: 150ms;
+  --dur-base: 220ms;
+  --dur-slow: 320ms;
+  --dur-slower: 400ms;
+  --dur-med: var(--dur-base); /* legacy alias */
+
+  /* ---------- Motion: easing curves (physics-grounded) ---------- */
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-bounce: cubic-bezier(0.68, -0.55, 0.265, 1.55);
+
+  /* ---------- Motion: travel distance (small movements stay subtle) ---------- */
+  --motion-distance-sm: 4px;
+  --motion-distance-md: 8px;
+  --motion-distance-lg: 16px;
+
+  /* ---------- Motion: stagger step for sequenced entrance ---------- */
+  --stagger-step: 35ms;
+}
+
+/* ============ Light theme ============ */
+body[data-theme='light'] {
+  /* ---------- Pure white canvas ---------- */
+  --bg: #ffffff;
+  /* Default (no wallpaper) backdrop: faint top-grey wash so cards read as
+     floating surfaces instead of sitting on a flat "sheet of paper". */
+  background:
+    radial-gradient(1100px 750px at 25% -5%, rgba(0, 0, 0, 0.04), transparent 65%),
+    #ffffff;
+  --surface-0: rgba(255, 255, 255, 0.85);
+  --surface-1: rgba(255, 255, 255, 0.95);
+  --surface-2: rgba(255, 255, 255, 1);
+  --lg-tint: var(--lg-tint-light);
+
+  /* ---------- Borders: hairline grey ---------- */
+  --border: rgba(0, 0, 0, 0.12);
+  --border-strong: rgba(0, 0, 0, 0.24);
+
+  /* ---------- Text: ink black ---------- */
+  --text-1: #000000;
+  --text-2: #4a4a4f;
+  --text-3: #76767c;
+
+  /* ---------- Accent: pure black ---------- */
+  --accent: #000000;
+  --accent-hover: #333336;
+  --accent-soft: rgba(0, 0, 0, 0.06);
+
+  /* ---------- Status colors: muted for light bg ---------- */
+  --danger: #b33933;
+  --danger-soft: rgba(179, 57, 51, 0.08);
+  --success: #197a4a;
+  --success-soft: rgba(25, 122, 74, 0.08);
+  --warning: #8a5a00;
+  --warning-soft: rgba(138, 90, 0, 0.1);
+
+  /* ---------- Semantic surfaces ---------- */
+  --hover-bg: rgba(0, 0, 0, 0.05);
+  --subtle-bg: rgba(0, 0, 0, 0.07);
+  --selected-bg: rgba(0, 0, 0, 0.08);
+  --selected-border: rgba(0, 0, 0, 0.4);
+  --skeleton-a: rgba(0, 0, 0, 0.04);
+  --skeleton-b: rgba(0, 0, 0, 0.1);
+  --chat-user-bg: rgba(0, 0, 0, 0.05);
+  --chat-ai-bg: rgba(0, 0, 0, 0.03);
+
+  /* ---------- Shadows: subtle elevation ---------- */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.05), 0 2px 8px rgba(0, 0, 0, 0.05);
+  --shadow-card-hover: 0 2px 4px rgba(0, 0, 0, 0.08), 0 8px 20px rgba(0, 0, 0, 0.1);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.14);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+
+  /* ---------- Layout chrome (light overrides) ---------- */
+  --titlebar-bg: rgba(255, 255, 255, 0.55);
+  --workspace-bg: transparent;
+}
+
+/* Wallpaper variants — all monochrome (silver/chrome). Colour is gone;
+   the liquid-metal swirl layer (MetallicBackground) supplies the fluid
+   feel on top of these flat metallic bases. */
+body[data-theme='light'][data-wallpaper='aurora'] {
+  background:
+    radial-gradient(900px 700px at 50% -20%, rgba(0, 0, 0, 0.06), transparent 70%),
+    #ffffff;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black 6%, black 94%, transparent 100%),
+    linear-gradient(to bottom, transparent 0, black 4%, black 96%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, black 6%, black 94%, transparent 100%),
+    linear-gradient(to bottom, transparent 0, black 4%, black 96%, transparent 100%);
+}
+
+body[data-theme='light'][data-wallpaper='dusk'] {
+  background:
+    radial-gradient(700px 500px at 50% 0%, rgba(0, 0, 0, 0.05), transparent 70%),
+    #ffffff;
+}
+
+body[data-theme='light'][data-wallpaper='midnight'] {
+  background:
+    radial-gradient(900px 700px at 50% 110%, rgba(0, 0, 0, 0.05), transparent 70%),
+    #fafafa;
+}
+
+/* Density: Compact (Library / Calendar / Palette defaults, user-switchable) */
+body[data-density='compact'] {
+  --space-1: 0.1875rem;
+  --space-2: 0.375rem;
+  --space-3: 0.5rem;
+  --space-4: 0.75rem;
+  --space-6: 1rem;
+  --space-8: 1.5rem;
+  --row-h: 2.25rem; /* 36px */
+  --thumb: 4rem; /* 64px */
+  --fs-body: 0.8125rem;
+}
+
+/* Density: Comfortable */
+body[data-density='comfortable'] {
+  --space-1: 0.375rem;
+  --space-2: 0.75rem;
+  --space-3: 1rem;
+  --space-4: 1.5rem;
+  --space-6: 2rem;
+  --space-8: 3rem;
+  --row-h: 3.5rem; /* 56px */
+  --thumb: 6rem; /* 96px */
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  font-family: var(--font-ui);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  letter-spacing: var(--tr-body);
+  color: var(--text-1);
+  background: var(--bg);
+  overflow: hidden;
+  user-select: none;
+  transition: font-size var(--dur-fast) var(--ease-out);
+}
+
+/* ============ Wallpaper layer (app-internal, zero window risk) ============
+   All variants monochrome (silver/chrome); the liquid-metal swirl layer
+   (MetallicBackground) supplies the fluid feel. */
+body[data-wallpaper='aurora'] {
+  background:
+    radial-gradient(900px 700px at 50% -20%, rgba(255, 255, 255, 0.05), transparent 70%),
+    #000000;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black 6%, black 94%, transparent 100%),
+    linear-gradient(to bottom, transparent 0, black 4%, black 96%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, black 6%, black 94%, transparent 100%),
+    linear-gradient(to bottom, transparent 0, black 4%, black 96%, transparent 100%);
+}
+
+body[data-wallpaper='dusk'] {
+  background:
+    radial-gradient(700px 500px at 50% 0%, rgba(255, 255, 255, 0.04), transparent 70%),
+    #000000;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black 6%, black 94%, transparent 100%),
+    linear-gradient(to bottom, transparent 0, black 4%, black 96%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, black 6%, black 94%, transparent 100%),
+    linear-gradient(to bottom, transparent 0, black 4%, black 96%, transparent 100%);
+}
+
+body[data-wallpaper='midnight'] {
+  background:
+    radial-gradient(900px 700px at 50% 110%, rgba(255, 255, 255, 0.05), transparent 70%),
+    linear-gradient(160deg, #050505 0%, #000000 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black 6%, black 94%, transparent 100%),
+    linear-gradient(to bottom, transparent 0, black 4%, black 96%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, black 6%, black 94%, transparent 100%),
+    linear-gradient(to bottom, transparent 0, black 4%, black 96%, transparent 100%);
+}
+
+/* ============ Light-family wallpapers (silver-grey, work with either theme) ============ */
+body[data-wallpaper='porcelain'] {
+  background:
+    radial-gradient(900px 700px at 50% -20%, rgba(0, 0, 0, 0.05), transparent 70%),
+    #ffffff;
+}
+
+body[data-wallpaper='dawn'] {
+  background:
+    radial-gradient(700px 500px at 50% 0%, rgba(0, 0, 0, 0.04), transparent 70%),
+    #fafafa;
+}
+
+body[data-wallpaper='spring'] {
+  background:
+    radial-gradient(900px 700px at 50% 110%, rgba(0, 0, 0, 0.04), transparent 70%),
+    #f5f5f7;
+}
+
+/* Focus ring: keyboard navigation visible, accent 2px */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-pill);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* ============ Keyframes for the motion system ============ */
+/* Page switch — soft fade + tiny lift */
+@keyframes motion-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-distance-md));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Modal — spring scale-in with subtle lift */
+@keyframes motion-modal-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(var(--motion-distance-md));
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* Backdrop — soft fade only */
+@keyframes motion-backdrop-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Stagger entrance — items slide up + fade in, delay set inline */
+@keyframes motion-stagger-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-distance-sm));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Card lift — hover affordance */
+@keyframes motion-card-lift {
+  from {
+    transform: translateY(0);
+    box-shadow: var(--shadow-card);
+  }
+  to {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card-hover);
+  }
+}
+
+.motion-page-enter {
+  animation: motion-page-enter var(--dur-base) var(--ease-out) backwards;
+}
+.motion-modal-enter {
+  animation: motion-modal-enter var(--dur-slow) var(--ease-spring) backwards;
+}
+.motion-backdrop-enter {
+  animation: motion-backdrop-enter var(--dur-base) var(--ease-out) backwards;
+}
+.motion-stagger-enter {
+  animation: motion-stagger-enter var(--dur-base) var(--ease-out) backwards;
+}
+
+/* ============ Accessibility: reduced-motion + low-power devices ============ */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-instant: 1ms;
+    --dur-fast: 1ms;
+    --dur-base: 1ms;
+    --dur-slow: 1ms;
+    --dur-slower: 1ms;
+    --dur-med: 1ms;
+    --ease-spring: linear;
+    --ease-bounce: linear;
+    --stagger-step: 1ms;
+  }
+}
+
+/* Honor the runtime flag set by useReducedMotion() too (covers in-app toggle + initial mount) */
+body[data-reduced-motion='reduce'] *,
+body[data-reduced-motion='reduce'] *::before,
+body[data-reduced-motion='reduce'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Low-power devices — same conservative fallbacks */
+body[data-motion-level='low'] *,
+body[data-motion-level='low'] *::before,
+body[data-motion-level='low'] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}

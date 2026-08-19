@@ -1,0 +1,1372 @@
+/* ============ App shell layout (three-column, collapsible) ============ */
+.app-shell {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  /* Dock is absolutely positioned (floating island), so the grid is a
+     3-column layout (sidebar / workspace / context). */
+  grid-template-columns: var(--sidebar-w) 1fr var(--panel-w);
+  grid-template-rows: 1.75rem 1fr;
+  grid-template-areas:
+    'titlebar titlebar titlebar'
+    'sidebar workspace context';
+  height: 100vh;
+  transition: grid-template-columns var(--dur-med) var(--ease-out);
+  /* Reserve space for the floating dock so row-2 children never sit
+     behind it. The titlebar uses a negative margin to break out of this
+     padding and reach the true window left edge. */
+  padding-left: calc(var(--dock-w) + 1.5rem);
+}
+
+/* Titlebar is constrained by the app-shell padding (so row-2 children
+   still reserve dock space). "Workdeck" is rendered separately as a
+   window-corner element so it can sit at the true window left edge. */
+
+/* App name — fixed to the window's top-left corner, escapes all grid
+   padding. Drag region so the window is still draggable from the name. */
+.app-corner-name {
+  position: fixed;
+  top: 8px;
+  left: 18px; /* clear of macOS window corner radius */
+  z-index: 100;
+  font-size: var(--fs-title); /* 20px — enlarged app name */
+  font-weight: 600;
+  color: var(--text-1);
+  letter-spacing: var(--tr-title);
+  -webkit-app-region: drag;
+  user-select: none;
+  pointer-events: auto;
+}
+
+/* Hide the duplicate .app-title inside TitleBar (kept the rule for safety). */
+.titlebar .app-title {
+  display: none;
+}
+
+/* Narrow: hide context panel (<1080px @100%) */
+.app-shell.no-context {
+  grid-template-columns: var(--sidebar-w) 1fr 0;
+}
+
+/* Very narrow: hide sidebar too (<800px @100%) */
+.app-shell.no-context.no-sidebar {
+  grid-template-columns: 0 1fr 0;
+}
+
+/* Full-width workspace mode: hide sidebar + context-panel, dashboard / library / calendar / ai
+   take the entire workspace (dock + workspace only). Used for home, library, calendar, ai. */
+.app-shell.full-width-mode {
+  grid-template-columns: 0 1fr 0;
+}
+
+.app-shell.full-width-mode .sidebar,
+.app-shell.full-width-mode .context-panel {
+  display: none;
+}
+
+/* ============ TitleBar ============ */
+.titlebar {
+  grid-area: titlebar;
+  position: relative;
+  padding: 0 0;
+  -webkit-app-region: drag;
+  background: transparent;
+  border-bottom: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.titlebar .titlebar-right {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+}
+
+.titlebar .app-title {
+  font-size: var(--fs-body-sm);
+  font-weight: 600;
+  color: var(--text-1);
+  letter-spacing: var(--tr-body);
+}
+
+.titlebar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  -webkit-app-region: no-drag;
+}
+
+.titlebar-actions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.titlebar-btn {
+  width: 2rem;
+  height: 2rem; /* 32px minimum touch target */
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.titlebar-btn:hover {
+  background: var(--hover-bg);
+}
+
+.titlebar-btn.close:hover {
+  background: var(--danger);
+  color: #fff;
+}
+
+/* ============ Dock (floating island, absolute so it doesn't stretch
+   with the workspace row — height hugs its icon stack) ============ */
+.dock {
+  position: fixed;
+  top: calc(1.75rem + 1.5rem);
+  left: 1.25rem;
+  width: var(--dock-w);
+  /* Height hugs the icon stack instead of filling the whole window. */
+  height: fit-content;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.25rem 0.25rem;
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow:
+    0 12px 28px rgba(10, 12, 16, 0.18),
+    0 2px 6px rgba(10, 12, 16, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  z-index: 50;
+}
+
+.dock-item {
+  width: 3.5rem;
+  height: 3.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 1rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  /* Backdrop blur is ALWAYS on (idle included) — enabling it only on hover
+     causes a sudden filter toggle that reads as a visible "jump". */
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+/* Hovered / active items become solid frosted glass (dark theme) — a
+   clearly distinct block against the dark dock surface. */
+.dock-item:hover {
+  background:
+    linear-gradient(150deg, rgba(255, 255, 255, 0.14) 0%, transparent 45%),
+    #1e1f23;
+  border-color: rgba(255, 255, 255, 0.28);
+  color: var(--text-1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 3px 10px rgba(0, 0, 0, 0.4);
+}
+
+.dock-item.active {
+  background:
+    linear-gradient(150deg, rgba(255, 255, 255, 0.16) 0%, transparent 45%),
+    #242529;
+  border-color: rgba(255, 255, 255, 0.34);
+  color: var(--text-1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+body[data-theme='light'] .dock-item:hover,
+body[data-theme='light'] .dock-item.active {
+  /* Solid frosted glass block — clearly distinct from the white dock
+     surface so the item reads as lifted/active. */
+  background:
+    linear-gradient(150deg, #ffffff 0%, rgba(240, 242, 245, 0.95) 100%);
+  border-color: rgba(0, 0, 0, 0.22);
+  color: var(--text-1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.04),
+    0 4px 14px rgba(0, 0, 0, 0.14);
+}
+
+/* Active indicator bar (was ::before; kept out of the light layer). */
+.dock-item.active::after {
+  content: '';
+  position: absolute;
+  left: -0.625rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 1.25rem;
+  border-radius: var(--radius-pill);
+  background: var(--text-1);
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.45);
+}
+
+/* Cursor-follow light spot (uses --mx / --my as percentages, set by the
+   global pointermove delegation in App.tsx). Soft circular silver glow. */
+.dock-spacer {
+  flex: 1;
+}
+
+.dock-item.bottom {
+  margin-top: auto;
+}
+
+/* ============ Sidebar ============ */
+.sidebar {
+  grid-area: sidebar;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: var(--space-4) var(--space-3);
+  background: var(--surface-0);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.25rem var(--space-2);
+}
+
+.sidebar-header h2 {
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-3);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.icon-btn {
+  width: 1.75rem;
+  height: 1.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.icon-btn:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.project-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.project-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: var(--space-2) 0.625rem;
+  height: var(--row-h);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-1);
+  font-size: var(--fs-body-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.project-item:hover {
+  background: var(--hover-bg);
+}
+
+.project-item.selected {
+  background: var(--accent-soft);
+  border-color: var(--border-strong);
+}
+
+.project-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.project-item .pname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+/* ============ Workspace ============ */
+.workspace {
+  grid-area: workspace;
+  position: relative;
+  /* Breathing room: 24px sides/bottom, 24px top (tighter above the header). */
+  padding: 1.5rem 1.5rem 1.5rem 1.5rem;
+  overflow-y: auto;
+  /* Cards must not be clipped when the window narrows — let the user
+     scroll horizontally to reach them. */
+  overflow-x: auto;
+  background: var(--workspace-bg);
+  min-width: 0;
+}
+
+.workspace h1 {
+  font-size: var(--fs-display);
+  font-weight: 600;
+  letter-spacing: var(--tr-display);
+  line-height: var(--lh-tight);
+  /* Title + subtitle read as one tight group: 4px between them. */
+  margin-bottom: 0.25rem;
+}
+
+.workspace .sub {
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  letter-spacing: var(--tr-caption);
+  /* Clear separation from content: 24px. */
+  margin-bottom: var(--space-6);
+}
+
+/* ============ Cards ============ */
+.card {
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4) var(--space-6);
+  margin-bottom: var(--space-4);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  transition: box-shadow var(--dur-med) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.card:hover {
+  box-shadow: var(--shadow-card-hover);
+}
+
+.card h3 {
+  font-size: var(--fs-title);
+  font-weight: 600;
+  color: var(--text-1);
+  margin-bottom: var(--space-3);
+  letter-spacing: -0.01em;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.card-head h3 {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 600;
+  color: var(--text-1);
+  letter-spacing: -0.01em;
+}
+
+/* ============ Horizontal scroll hints ============
+   Show an arrow at the workspace edge only when cards are hidden
+   off-screen horizontally. Click scrolls toward the hidden cards. */
+/* Anchored to the viewport so the arrows never get clipped by any
+   scroll container, and never jump with content scroll. */
+.scroll-hint {
+  position: fixed;
+  z-index: 100;
+  width: 2.25rem;
+  height: 2.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-1);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 1;
+  transition: opacity var(--dur-base) var(--ease-out),
+              background var(--dur-fast) var(--ease-out),
+              transform var(--dur-fast) var(--ease-out);
+  pointer-events: auto;
+}
+.scroll-hint-left { left: 16px; }
+.scroll-hint-right { right: 16px; }
+.scroll-hint:hover { background: var(--surface-1); transform: translateY(-50%) scale(1.06); }
+.scroll-hint:active { transform: translateY(-50%) scale(0.95); }
+/* When the conditional render toggles off, fade out via the parent
+   class instead of the missing-key remount. */
+.scroll-hint-fade { opacity: 0; pointer-events: none; }
+.scroll-hint:hover {
+  background: var(--surface-1);
+  transform: scale(1.06);
+}
+.scroll-hint:active {
+  transform: scale(0.95);
+}
+
+/* ============ Empty state ============ */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-4);
+  color: var(--text-3);
+  text-align: center;
+}
+
+/* Icon — larger, quiet */
+.empty-state > div:first-child {
+  font-size: 2rem;
+  line-height: 1;
+  color: var(--text-3);
+  opacity: 0.55;
+  margin-bottom: var(--space-2);
+  display: flex;
+}
+
+/* Title — the only emphasised line */
+.empty-state > div:nth-child(2) {
+  font-size: var(--fs-body-sm);
+  font-weight: 600;
+  color: var(--text-2);
+  letter-spacing: var(--tr-body);
+}
+
+.empty-state .hint {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+
+/* ============ Buttons ============ */
+.btn {
+  height: 2.25rem;
+  padding: 0 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-body-sm);
+  font-family: var(--font-ui);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(20, 22, 30, 0.1);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  box-shadow: 0 2px 6px rgba(18, 20, 24, 0.22);
+}
+
+.btn-secondary {
+  background: transparent;
+  color: var(--text-1);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--hover-bg);
+}
+
+.btn-danger {
+  background: transparent;
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+}
+
+.btn-sm {
+  height: 1.875rem;
+  padding: 0 0.625rem;
+  font-size: var(--fs-caption);
+  border-radius: var(--radius-sm);
+}
+
+/* ============ Liquid Glass button (iOS 26 style) ============ */
+.btn-glass {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 1px 2px rgba(18, 20, 24, 0.14);
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.btn-glass:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.24);
+  border-color: var(--accent-hover);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 2px 8px rgba(18, 20, 24, 0.2);
+  transform: translateY(-1px);
+}
+
+.btn-glass:active:not(:disabled) {
+  transform: translateY(0) scale(0.97);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -1px 0 rgba(18, 20, 24, 0.1);
+}
+
+.btn-glass:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Generic interactive press feedback for any .btn */
+.btn {
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Close button hover: rotate 90° + color lift */
+.close-rotate {
+  transition: transform var(--dur-med) var(--ease-out), background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.close-rotate:hover {
+  transform: rotate(90deg);
+  background: var(--hover-bg);
+  color: var(--text-1);
+}
+
+/* Collision nudge: card pushes INTO the blocked axis by exactly 1/6 of a cell
+   (--collide-px set per-card from the live grid), then settles back. */
+.lg-card-shake-x {
+  animation: lg-collide-x 0.26s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+.lg-card-shake-y {
+  animation: lg-collide-y 0.26s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+@keyframes lg-collide-x {
+  0%, 100% { transform: translateX(0); }
+  35% { transform: translateX(var(--collide-px, 4px)); }
+  70% { transform: translateX(calc(var(--collide-px, 4px) * -0.5)); }
+}
+@keyframes lg-collide-y {
+  0%, 100% { transform: translateY(0); }
+  35% { transform: translateY(var(--collide-px, 4px)); }
+  70% { transform: translateY(calc(var(--collide-px, 4px) * -0.5)); }
+}
+
+/* ============ Inputs ============ */
+.input {
+  width: 100%;
+  height: 2.25rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text-1);
+  font-size: var(--fs-body);
+  font-family: var(--font-ui);
+  outline: none;
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+/* ============ File rows ============ */
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  min-height: var(--row-h);
+  border: 1px solid transparent;
+  border-left: 3px solid transparent;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.file-row:hover {
+  background: var(--hover-bg);
+}
+
+/* Cursor-follow blue light spot on hover (not a full-row recolor). */
+
+.file-row.selected {
+  background: var(--hover-bg);
+  border-color: var(--border);
+  border-left-color: var(--accent);
+}
+
+.file-row .file-icon {
+  width: 2rem;
+  height: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  /* Layered: subtle accent-tinted gradient + glass highlight + soft outline */
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.14), transparent 60%),
+    var(--surface-2);
+  color: var(--text-2);
+  flex-shrink: 0;
+  position: relative;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  border: 1px solid var(--border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 1px 1px rgba(20, 22, 30, 0.04);
+  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.file-row:hover .file-icon {
+  border-color: var(--border-strong);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 2px 4px rgba(20, 22, 30, 0.08);
+}
+
+/* Missing-file corner badge: red triangle in the top-right corner.
+   Folds the card visually like a torn page — clearly signals "missing"
+   without taking up extra space. */
+.file-row.missing .file-icon {
+  color: var(--danger);
+  background:
+    linear-gradient(135deg, rgba(229, 72, 77, 0.12), transparent 60%),
+    var(--danger-soft);
+  border-color: var(--danger);
+}
+
+.file-row.missing .file-icon::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M 5 11 Q 13 6, 21 22' stroke='rgba(10,132,255,0.55)' stroke-width='1.2' stroke-linecap='round' fill='none' stroke-dasharray='2.2 2.2'/><path d='M 5 11 Q 13 6, 21 22' stroke='rgba(255,255,255,0.85)' stroke-width='0.5' stroke-linecap='round' fill='none'/><circle cx='5' cy='11' r='2.4' fill='%230a84ff' stroke='rgba(255,255,255,0.6)' stroke-width='0.5'/><circle cx='21' cy='22' r='2.4' fill='%230a84ff' stroke='rgba(255,255,255,0.6)' stroke-width='0.5'/></svg>");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+.file-row .file-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.file-row .file-name {
+  font-size: var(--fs-body-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-row .file-meta {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-row .file-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 0.25rem;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.file-row:hover .file-actions,
+.file-row.selected .file-actions {
+  opacity: 1;
+}
+
+.mini-btn {
+  height: 1.75rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.mini-btn:hover {
+  background: var(--hover-bg);
+  color: var(--text-1);
+}
+
+.mini-btn.danger:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+/* ============ Badges ============ */
+.badge {
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.badge-missing {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.badge-available {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.badge-accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.badge-warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.badge-neutral {
+  background: var(--hover-bg);
+  color: var(--text-2);
+}
+
+.file-row.missing .file-name {
+  color: var(--danger);
+}
+
+/* ============ Context panel ============ */
+.context-panel {
+  grid-area: context;
+  padding: var(--space-4);
+  background: var(--surface-0);
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+  min-width: 0;
+  opacity: 1;
+  transition: opacity var(--dur-med) var(--ease-out);
+}
+
+.app-shell.no-context .context-panel {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.context-panel h3 {
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: var(--space-4);
+}
+
+.context-section {
+  margin-bottom: var(--space-4);
+}
+
+.context-section .label {
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+  margin-bottom: 0.25rem;
+}
+
+.context-section .value {
+  font-size: var(--fs-body-sm);
+  color: var(--text-1);
+  word-break: break-all;
+}
+
+.context-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin-bottom: var(--space-6);
+}
+
+/* ============ Modal ============ */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  /* iOS-style liquid-glass backdrop: soft tint + blur softens the corner
+     contrast where the modal's rounded edge meets the overlay. */
+  background: rgba(20, 22, 30, 0.32);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  backdrop-filter: blur(18px) saturate(1.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  animation: fade-in var(--dur-med) var(--ease-out);
+}
+
+.modal {
+  width: 27.5rem;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: 1rem;
+  padding: var(--space-6);
+  /* Stronger elevation so the card visually lifts off the blurred backdrop. */
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.28),
+    0 2px 6px rgba(0, 0, 0, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  animation: pop-in var(--dur-med) var(--ease-out);
+}
+
+.modal h3 {
+  font-size: var(--fs-title);
+  margin-bottom: var(--space-4);
+}
+
+.modal .field {
+  margin-bottom: var(--space-4);
+}
+
+.modal .field .label {
+  display: block;
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+  margin-bottom: 0.375rem;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: var(--space-4);
+}
+
+/* ============ Toast ============ */
+.toast-stack {
+  position: fixed;
+  bottom: var(--space-4);
+  right: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  z-index: 200;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--fs-body-sm);
+  animation: slide-in var(--dur-med) var(--ease-out);
+}
+
+.toast-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.toast.success .toast-dot {
+  background: var(--success);
+}
+
+.toast.error .toast-dot {
+  background: var(--danger);
+}
+
+.toast.info .toast-dot {
+  background: var(--accent);
+}
+
+/* ============ Context menu (right-click) ============ */
+.context-menu {
+  position: fixed;
+  z-index: 300;
+  min-width: 11rem;
+  padding: 0.25rem;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+  animation: pop-in var(--dur-fast) var(--ease-out);
+}
+
+.context-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.5rem 0.625rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-1);
+  font-size: var(--fs-body-sm);
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.context-menu-item:hover {
+  background: var(--accent-soft);
+}
+
+.context-menu-item.danger {
+  color: var(--danger);
+}
+
+.context-menu-item.danger:hover {
+  background: var(--danger-soft);
+}
+
+.context-menu-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 0.25rem 0.5rem;
+}
+
+/* ============ Command Palette ============ */
+.palette-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+  z-index: 150;
+  animation: fade-in var(--dur-med) var(--ease-out);
+}
+
+.palette {
+  width: 40rem;
+  max-width: 90vw;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
+  overflow: hidden;
+  animation: pop-in var(--dur-med) var(--ease-out);
+}
+
+.palette-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.875rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.palette-input-wrap svg {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.palette-input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--text-1);
+  font-size: var(--fs-body);
+  font-family: var(--font-ui);
+  outline: none;
+}
+
+.palette-empty {
+  padding: var(--space-8);
+  text-align: center;
+  color: var(--text-3);
+  font-size: var(--fs-body-sm);
+}
+
+/* ============ Home grid ============ */
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: var(--space-4);
+}
+
+.home-section-title {
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+/* ============ Tabs ============ */
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--space-4);
+}
+
+.tab {
+  padding: 0.5rem 0.875rem;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--fs-body-sm);
+  font-family: var(--font-ui);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.tab:hover {
+  color: var(--text-1);
+}
+
+.tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+/* ============ Skeleton ============ */
+.skeleton {
+  height: var(--row-h);
+  border-radius: var(--radius-md);
+  background: linear-gradient(90deg, var(--skeleton-a), var(--skeleton-b), var(--skeleton-a));
+  background-size: 200% 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+
+/* ============ Animations ============ */
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes pop-in {
+  from { opacity: 0; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes slide-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* ============ Color swatches ============ */
+.color-swatch {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.color-swatch:hover {
+  transform: scale(1.15);
+}
+
+.color-swatch.active {
+  border-color: var(--text-1);
+}
+
+.color-row {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* ============ Markdown rendering (notes preview) ============ */
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3 {
+  margin: 0.75em 0 0.4em;
+  line-height: var(--lh-tight);
+  color: var(--text-1);
+}
+
+.markdown-body h1 { font-size: 1.25rem; }
+.markdown-body h2 { font-size: 1.125rem; }
+.markdown-body h3 { font-size: 1rem; }
+
+.markdown-body p {
+  margin: 0.4em 0;
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  padding-left: 1.5rem;
+  margin: 0.4em 0;
+}
+
+.markdown-body li {
+  margin: 0.2em 0;
+}
+
+.markdown-body code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--hover-bg);
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+}
+
+.markdown-body pre {
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  overflow-x: auto;
+  margin: 0.5em 0;
+}
+
+.markdown-body pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.markdown-body blockquote {
+  border-left: 3px solid var(--accent);
+  padding-left: var(--space-3);
+  margin: 0.5em 0;
+  color: var(--text-2);
+}
+
+.markdown-body hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 1em 0;
+}
+
+.markdown-body a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.markdown-body a:hover {
+  text-decoration: underline;
+}
+
+/* ============ Outline sidebar (notes) ============ */
+.outline-item {
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.outline-item:hover {
+  background: var(--hover-bg);
+  color: var(--text-1);
+}
+
+/* ============ Micro-interaction polish ============ */
+.tab {
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.icon-btn {
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+
+.icon-btn:active {
+  transform: scale(0.92);
+}
+
+.mini-btn {
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.card {
+  transition: border-color var(--dur-med) var(--ease-out);
+}
+
+.context-menu-item {
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+/* ============ Wiki links in note preview ============ */
+.markdown-body .wiki-link {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 4px;
+  padding: 0 0.25em;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.markdown-body .wiki-link:hover {
+  background: rgba(18, 20, 24, 0.08);
+}
+
+/* ============ Liquid Glass card (iOS 26 style hover) ============ */
+/* Base: translucent frosted surface + glass thickness rims.
+   Hover: gentle scale + pointer-follow glow + a sheen sweep. */
+.lg-card {
+  position: relative;
+  overflow: hidden;
+  /* Liquid-metal surface: a specular silver gradient over the frosted base. */
+  background:
+    linear-gradient(150deg, rgba(255, 255, 255, 0.1) 0%, transparent 38%),
+    var(--surface-1);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+  border: 1px solid var(--border-strong);
+  border-radius: 1rem;
+  box-shadow:
+    var(--lg-inset-hi),
+    var(--lg-inset-lo),
+    var(--lg-shadow-idle);
+  transition:
+    transform var(--dur-base) var(--lg-ease),
+    box-shadow var(--dur-base) var(--lg-ease),
+    border-color var(--dur-base) var(--lg-ease),
+    background var(--dur-base) var(--lg-ease);
+}
+
+body[data-theme='light'] .lg-card {
+  background:
+    linear-gradient(150deg, rgba(255, 255, 255, 0.85) 0%, transparent 40%),
+    var(--surface-1);
+}
+
+/* Pointer-follow glow: small focused radial at the cursor.
+   420px was too large — it covered the entire lg-card and made the blue
+   "flash" every time the cursor moved. 200px keeps the glow tight so it
+   tracks the cursor without a big blue wash chasing it across the card. */
+/* Sheen sweep — DISABLED: a diagonal light band sweeping across the
+   surface was reading as a visible "jump" each time the cursor entered
+   an lg-card. Other hover affordances (inset highlight + outer shadow +
+   pointer-follow glow) carry the affordance without the sweep. */
+.lg-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+}
+
+.lg-card:hover {
+  /* No scale: in a tight 4px gutter layout, even 1.015 scale pushes the card
+     into its neighbors and creates visual conflict. We rely on:
+       - inset-hi-hover (top light edge brightens)
+       - stronger outer shadow (visually "lifted")
+       - sheen sweep across the surface
+     for the hover affordance — size stays unchanged so the card stays
+     "polite" with its neighbors. */
+  border-color: var(--border-strong);
+  background:
+    linear-gradient(135deg, var(--lg-tint), transparent 55%),
+    var(--surface-1);
+  box-shadow:
+    var(--lg-inset-hi-hover),
+    var(--lg-inset-lo),
+    var(--lg-shadow-hover);
+}
+
+.lg-card:hover::after {
+  /* Sweep disabled — see comment on .lg-card::after */
+  opacity: 0;
+}
+
+/* While dragging/resizing: freeze the hover lift so the card tracks the cursor 1:1 */
+.lg-card.lg-card-locked,
+.lg-card.lg-card-locked:hover {
+  transform: none;
+  box-shadow: var(--lg-inset-hi), var(--lg-inset-lo), var(--lg-shadow-idle);
+}
+
+/* Backdrop-filter fallback: solid surface instead of frost (old GPUs / browsers) */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .lg-card {
+    background: var(--surface-2);
+  }
+}

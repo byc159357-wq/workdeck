@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Workdeck · 液态玻璃 (Liquid Glass) 悬停交互演示 — iOS 26 风格</title>
+<style>
+  /* ==========================================================================
+     Liquid Glass (iOS 26) — 演示文件
+     --------------------------------------------------------------------------
+     关键参数说明（想调效果，改这里）：
+
+     · --lg-blur:  背景模糊半径（px）。越大，磨砂感越强；建议 16–32。
+     · --lg-saturate: 背景饱和度。1.4–1.7 让玻璃后面的颜色更"透"更艳。
+     · --lg-ease: 统一缓动曲线 easeOutQuint (0.22, 1, 0.36, 1)。
+                 开头快、结尾缓落，无回弹 —— 高级感的关键。
+     · --lg-scale-hover: 悬停放大倍率。1.0 = 不放大（推荐，靠光影分层营造质感）；
+     · --lg-sheen-w: 光泽扫描带宽度（%）。40–70 更细更精致。
+     · --lg-sheen-dur: 光泽扫过时长（ms）。600–1200，配 --lg-ease。
+     · --lg-glow-r: 指针跟随光晕半径（px）。300–500。
+     · --lg-transition-dur: 悬停进出过渡时长（ms）。220–400。
+     ========================================================================== */
+
+  :root {
+    /* —— 液态玻璃核心参数 —— */
+    --lg-blur: 24px;
+    --lg-saturate: 1.6;
+    --lg-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --lg-scale-hover: 1.0; /* 不放大：悬停时内容尺寸不变（1.0），高级感靠阴影/光晕/光泽 */
+    --lg-sheen-w: 50%;
+    --lg-sheen-dur: 0.9s;
+    --lg-glow-r: 420px;
+    --lg-transition-dur: 0.24s;
+
+    /* —— 主题（浅色） —— */
+    --bg: #eef0f6;
+    --surface: rgba(255, 255, 255, 0.55);
+    --surface-solid: #f4f5fa;
+    --border: rgba(20, 22, 30, 0.12);
+    --text-1: #16171b;
+    --text-2: #4a4d55;
+    --glow: rgba(90, 75, 203, 0.07);
+    --sheen-color: rgba(255, 255, 255, 0.9);
+    --inset-hi: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    --inset-lo: inset 0 -1px 0 rgba(20, 22, 30, 0.05);
+    --shadow-idle: 0 1px 2px rgba(20, 22, 30, 0.05), 0 4px 16px rgba(20, 22, 30, 0.06);
+    --shadow-hover: 0 8px 20px rgba(20, 22, 30, 0.1), 0 24px 48px rgba(20, 22, 30, 0.12);
+    --accent: #5a4bcb;
+  }
+
+  body[data-theme='dark'] {
+    --bg: #101218;
+    --surface: rgba(38, 40, 50, 0.45);
+    --surface-solid: #1c1e26;
+    --border: rgba(255, 255, 255, 0.14);
+    --text-1: #f2f3f5;
+    --text-2: #a6a8b2;
+    --glow: rgba(255, 255, 255, 0.07);
+    --sheen-color: rgba(255, 255, 255, 0.45);
+    --inset-hi: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    --inset-lo: inset 0 -1px 0 rgba(0, 0, 0, 0.25);
+    --shadow-idle: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 16px rgba(0, 0, 0, 0.35);
+    --shadow-hover: 0 8px 20px rgba(0, 0, 0, 0.5), 0 24px 48px rgba(0, 0, 0, 0.5);
+    --accent: #8f83f5;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: 'Segoe UI Variable', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+    color: var(--text-1);
+    background:
+      radial-gradient(900px 600px at 12% -10%, rgba(90, 75, 203, 0.22), transparent 60%),
+      radial-gradient(700px 500px at 90% 10%, rgba(48, 164, 108, 0.14), transparent 55%),
+      radial-gradient(800px 600px at 50% 110%, rgba(90, 75, 203, 0.16), transparent 60%),
+      var(--bg);
+    padding: 3rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.25rem;
+    transition: background var(--lg-transition-dur) var(--lg-ease);
+  }
+
+  .topbar {
+    width: 100%;
+    max-width: 760px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .topbar h1 { font-size: 1.05rem; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+  .topbar small { color: var(--text-2); }
+
+  .theme-toggle {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-1);
+    -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+    backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+    padding: 0.5rem 0.9rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: all var(--lg-transition-dur) var(--lg-ease);
+  }
+  .theme-toggle:hover { transform: scale(1.04); }
+
+  .grid {
+    width: 100%;
+    max-width: 760px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1.25rem;
+  }
+
+  /* ==========================================================================
+     液态玻璃卡片本体
+     --------------------------------------------------------------------------
+     五层结构：
+     1) backdrop-filter 磨砂（半透明表面 + 模糊 + 饱和）
+     2) border + inset 上下内阴影 → 模拟玻璃厚度与折射
+     3) ::before 指针跟随光晕（radial-gradient 定位到光标）
+     4) ::after  悬停光泽扫描（斜向高光带扫过）
+     5) box-shadow 外阴影 → 悬浮高度感
+     ========================================================================== */
+  .lg-card {
+    position: relative;
+    overflow: hidden;
+    padding: 1.25rem 1.5rem 1.5rem;
+    border-radius: 18px;
+    color: var(--text-1);
+
+    /* 磨砂玻璃表面 */
+    background: var(--surface);
+    -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+    backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
+
+    /* 边缘：1px 边框 + 顶部内高光（光从上方进入）+ 底部内暗影（折射感） */
+    border: 1px solid var(--border);
+    box-shadow:
+      var(--inset-hi),
+      var(--inset-lo),
+      var(--shadow-idle);
+
+    /* 统一缓动：进、出都用 easeOutQuint */
+    transition:
+      transform var(--lg-transition-dur) var(--lg-ease),
+      box-shadow var(--lg-transition-dur) var(--lg-ease),
+      border-color var(--lg-transition-dur) var(--lg-ease),
+      background var(--lg-transition-dur) var(--lg-ease);
+
+    /* 合成层优化：提示浏览器把本元素提升到 GPU 合成层，
+       transform/opacity/filter 变化不触发 layout */
+    will-change: transform;
+  }
+
+  /* 指针跟随光晕：radial 高光始终跟随光标（--mg-x/--mg-y 由 JS 更新） */
+  .lg-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(var(--lg-glow-r) circle at var(--mg-x, 50%) var(--mg-y, 50%), var(--glow), transparent 45%);
+    opacity: 0;
+    transition: opacity var(--lg-transition-dur) var(--lg-ease);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* 光泽扫描带：斜向高光，悬停时从左侧滑到右侧，模拟光线扫过玻璃表面 */
+  .lg-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(
+      105deg,
+      transparent calc(50% - var(--lg-sheen-w) / 2),
+      var(--sheen-color) 50%,
+      transparent calc(50% + var(--lg-sheen-w) / 2)
+    );
+    transform: translateX(-150%);
+    transition: transform var(--lg-sheen-dur) var(--lg-ease);
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  /* 悬停：放大 + 阴影加深 + 光晕亮起 + 光泽扫过 */
+  .lg-card:hover {
+    transform: scale(var(--lg-scale-hover));
+    border-color: var(--border);
+    box-shadow:
+      var(--inset-hi),
+      var(--inset-lo),
+      var(--shadow-hover);
+  }
+  .lg-card:hover::before { opacity: 1; }
+  .lg-card:hover::after  { transform: translateX(150%); }
+
+  /* 卡片内容层：盖在光晕/光泽之上，保持可读性 */
+  .lg-card > * { position: relative; z-index: 3; }
+
+  .lg-card h2 { margin: 0 0 0.4rem; font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; }
+  .lg-card p  { margin: 0; font-size: 0.82rem; color: var(--text-2); line-height: 1.6; }
+  .lg-card .badge {
+    display: inline-block;
+    margin-top: 0.9rem;
+    font-size: 0.72rem;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+  }
+
+  /* 无 backdrop-filter 的老浏览器：退化为实色表面（保证可读性） */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .lg-card { background: var(--surface-solid); }
+  }
+</style>
+</head>
+<body data-theme="light">
+  <div class="topbar">
+    <div>
+      <h1>液态玻璃卡片</h1>
+      <small>hover 试试：指针跟随光晕 · 光泽扫过 · 轻微放大</small>
+    </div>
+    <button class="theme-toggle" id="themeBtn" type="button">切到深色</button>
+  </div>
+
+  <div class="grid">
+    <div class="lg-card">
+      <h2>今日任务</h2>
+      <p>逾期 2 · 今日 5。指针在卡片上移动，光晕会跟着你的光标走。</p>
+      <span class="badge">3 项即将截止</span>
+    </div>
+    <div class="lg-card">
+      <h2>时钟</h2>
+      <p>20:47 · 8月16日 周日。悬停时卡片轻微放大，一道高光从左到右扫过表面。</p>
+      <span class="badge">实时</span>
+    </div>
+    <div class="lg-card">
+      <h2>继续上次</h2>
+      <p>Brand 项目 · 3 天前更新。玻璃厚度由顶部内高光 + 底部内暗影模拟。</p>
+      <span class="badge">8 个文件</span>
+    </div>
+  </div>
+
+<script>
+  /* ==========================================================================
+     Liquid Glass 指针跟随
+     --------------------------------------------------------------------------
+     用 offsetX / offsetY 更新 --mg-x / --mg-y —— 这两个值是相对目标元素本身的，
+     不需要 getBoundingClientRect()，不会触发 layout —— 避免高频重绘卡顿。
+     每帧写 CSS 变量，浏览器只做合成层更新（GPU），不回流。
+     ========================================================================== */
+  const cards = document.querySelectorAll('.lg-card')
+
+  cards.forEach((card) => {
+    card.addEventListener('pointermove', (e) => {
+      // 直接写 style 属性 → 跳过 React 渲染管线，更省
+      card.style.setProperty('--mg-x', e.offsetX + 'px')
+      card.style.setProperty('--mg-y', e.offsetY + 'px')
+    })
+  })
+
+  /* —— 主题切换 —— */
+  const btn = document.getElementById('themeBtn')
+  btn.addEventListener('click', () => {
+    const dark = document.body.dataset.theme === 'dark'
+    document.body.dataset.theme = dark ? 'light' : 'dark'
+    btn.textContent = dark ? '切到深色' : '切到浅色'
+  })
+</script>
+</body>
+</html>
