@@ -1,14 +1,19 @@
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, shell, Tray, Menu, nativeImage } from 'electron'
 import path from 'node:path'
 import { openDb, type Db } from './services/db'
 import { registerIpc, type IpcServices } from './ipc/register'
 import { FileWatchService } from './services/file-watch.service'
+import { SettingsService } from './services/settings.service'
+import { BackupService } from './services/backup.service'
 import { isSmokeRun } from './lib/smoke'
 
 let mainWindow: BrowserWindow | null = null
 let db: Db | null = null
 let services: IpcServices | null = null
 let watcher: FileWatchService | null = null
+let tray: Tray | null = null
+let autoBackupTimer: ReturnType<typeof setInterval> | null = null
+let quitting = false
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -35,6 +40,13 @@ function createWindow(): void {
   mainWindow.on('closed', () => {
     mainWindow = null
   })
+  // 常驻: closing the window hides to the system tray instead of quitting.
+  // A real quit only happens via the tray "退出" item (which sets `quitting`).
+  mainWindow.on('close', (e) => {
+    if (quitting || !tray) return
+    e.preventDefault()
+    mainWindow?.hide()
+  })
 
   // Open external links in the default browser, never inside Workdeck.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -50,6 +62,46 @@ function createWindow(): void {
   }
 }
 
+function toggleMainWindow(): void {
+  if (!mainWindow) {
+    createWindow()
+    return
+  }
+  if (mainWindow.isVisible() && mainWindow.isFocused()) mainWindow.hide()
+  else {
+    mainWindow.show()
+    mainWindow.focus()
+  }
+}
+
+function setupTray(): void {
+  if (tray || isSmokeRun()) return
+  let icon: Electron.NativeImage
+  try {
+    icon = nativeImage
+      .createFromPath(path.join(__dirname, '../../build/icon.png'))
+      .resize({ width: 16, height: 16 })
+  } catch {
+    icon = nativeImage.createEmpty()
+  }
+  tray = new Tray(icon)
+  tray.setToolTip('Workdeck')
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: '显示 / 隐藏 Workdeck', click: () => toggleMainWindow() },
+      { type: 'separator' },
+      {
+        label: '退出',
+        click: () => {
+          quitting = true
+          app.quit()
+        }
+      }
+    ])
+  )
+  tray.on('click', () => toggleMainWindow())
+}
+
 // Smoke/CI runs usually have no usable GPU: fall back to software rendering.
 if (isSmokeRun()) {
   app.disableHardwareAcceleration()
@@ -60,6 +112,29 @@ app.whenReady().then(() => {
   db = openDb(dbPath)
   services = registerIpc(db, { getWindow: () => mainWindow })
   createWindow()
+
+  // 常驻与数据安全: apply saved 开机自启, create the system tray, and keep an
+  // auto-backup cadence so the DB is snapshotted even if the user never opens
+  // the settings page.
+  if (!isSmokeRun()) {
+    app.setLoginItemSettings({ openAtLogin: new SettingsService(db).get('app.openAtLogin') })
+    setupTray()
+    const backupSvc = new BackupService(db, path.join(app.getPath('userData'), 'workdeck-backups'))
+    setTimeout(() => {
+      try {
+        backupSvc.createAuto()
+      } catch (err) {
+        console.error('[backup] initial auto-backup failed:', String(err))
+      }
+    }, 60_000)
+    autoBackupTimer = setInterval(() => {
+      try {
+        backupSvc.createAuto()
+      } catch (err) {
+        console.error('[backup] auto-backup failed:', String(err))
+      }
+    }, 6 * 60 * 60 * 1000)
+  }
 
   // Start incremental watchers + initial scan for every watched folder.
   // Runs async after the window is up; never blocks first paint.
@@ -130,9 +205,12 @@ app.whenReady().then(() => {
 })
 
 app.on('before-quit', () => {
+  quitting = true
   watcher?.unwatchAll()
+  if (autoBackupTimer) clearInterval(autoBackupTimer)
 })
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
+  // 常驻: keep running in the tray so the user can bring the window back.
+  if (!tray && process.platform !== 'darwin') app.quit()
 })

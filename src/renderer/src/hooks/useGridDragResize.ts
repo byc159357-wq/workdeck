@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { LayoutItem } from '../lib/grid-layout'
+import { findNearestFree, MIN_DIM } from '../lib/grid-layout'
 
 interface GridPx {
   /** Width of a single column in px (canvas width / cols). */
@@ -10,6 +11,8 @@ interface GridPx {
   cols: number
   /** Total rows; used to clamp items inside the canvas. */
   rows: number
+  /** Optional pixel width of the visible scroll region. */
+  width?: number
 }
 export type { GridPx }
 
@@ -52,9 +55,12 @@ export function useGridDragResize(opts: {
   const gridFromContainer = useCallback((): GridPx | null => {
     const el = containerRef.current
     if (!el) return null
-    const width = el.clientWidth
+    // Measure the outer scroll region, not the canvas itself: the canvas
+    // shrinks to hug its content, so its own width would cap how far a card
+    // can be dragged to the right.
+    const width = scrollHostWidth(el)
     if (width === 0) return null
-    // Fixed cell size (90px); columns track container width up to 20 cols
+    // Fixed cell size (90px); columns track the visible width up to 20 cols
     // (1800px max canvas). Wider windows leave the canvas centered.
     const cols = Math.min(20, Math.max(12, Math.ceil(width / MIN_CELL)))
     return { colW: MIN_CELL, rowH: MIN_CELL, cols, rows }
@@ -112,7 +118,7 @@ export function useGridDragResize(opts: {
       const others = items.filter((it) => it.id !== s.item.id)
       const curLeft = s.item.x * s.grid.colW
       const curTop = s.item.y * s.grid.rowH
-      let w = clamp(s.item.w + dCols, 1, s.grid.cols - s.item.x)
+      let w = clamp(s.item.w + dCols, MIN_DIM, s.grid.cols - s.item.x)
       if (
         pxCollides(
           curLeft,
@@ -125,7 +131,7 @@ export function useGridDragResize(opts: {
       ) {
         w = s.item.w
       }
-      let h = clamp(s.item.h + dRows, 1, s.grid.rows - s.item.y)
+      let h = clamp(s.item.h + dRows, MIN_DIM, s.grid.rows - s.item.y)
       if (
         pxCollides(
           curLeft,
@@ -201,18 +207,6 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v))
 }
 
-/** True if the dragged rect at (x,y) would overlap any other card. */
-function collides(
-  x: number,
-  y: number,
-  self: LayoutItem,
-  others: LayoutItem[]
-): boolean {
-  return others.some(
-    (o) => !(x >= o.x + o.w || x + self.w <= o.x || y >= o.y + o.h || y + self.h <= o.y)
-  )
-}
-
 /** Pixel-space collision check against every other card. */
 function pxCollides(
   left: number,
@@ -232,34 +226,28 @@ function pxCollides(
 }
 
 /**
- * Breadth-first search for the nearest cell that can host `self` without
- * overlapping any other card. Expands one grid step per ring, so the result
- * is the closest free slot to the drop point.
+ * Walk up the DOM from `el` to the nearest horizontally-scrollable ancestor
+ * (the workspace region). Returns null when none exists.
  */
-function findNearestFree(
-  x0: number,
-  y0: number,
-  self: LayoutItem,
-  others: LayoutItem[],
-  grid: GridPx
-): { x: number; y: number } | null {
-  const queue: Array<{ x: number; y: number }> = [{ x: x0, y: y0 }]
-  const visited = new Set<string>()
-  let guard = 0
-  while (queue.length > 0 && guard < 4096) {
-    guard++
-    const c = queue.shift()!
-    const key = `${c.x},${c.y}`
-    if (visited.has(key)) continue
-    visited.add(key)
-    if (c.x < 0 || c.y < 0 || c.x > grid.cols - self.w || c.y > grid.rows - self.h) continue
-    if (!collides(c.x, c.y, self, others)) return c
-    queue.push({ x: c.x + 1, y: c.y })
-    queue.push({ x: c.x - 1, y: c.y })
-    queue.push({ x: c.x, y: c.y + 1 })
-    queue.push({ x: c.x, y: c.y - 1 })
+export function findScrollHost(el: HTMLElement): HTMLElement | null {
+  let node = el.parentElement
+  while (node) {
+    const ox = getComputedStyle(node).overflowX
+    if (ox === 'auto' || ox === 'scroll') return node
+    node = node.parentElement
   }
   return null
+}
+
+/**
+ * Width of the visible scroll region around `el`. Falls back to the element
+ * itself and then the window, so it never reports 0 in a real browser.
+ */
+export function scrollHostWidth(el: HTMLElement): number {
+  const host = findScrollHost(el)
+  const w = host?.clientWidth || el.clientWidth
+  if (w > 0) return w
+  return typeof window === 'undefined' ? 0 : window.innerWidth
 }
 
 /** Column count by container width — keeps cards readable.

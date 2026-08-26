@@ -7,6 +7,7 @@ import type {
   Density,
   Wallpaper,
   LibraryFile,
+  RecommendedFile,
   WatchedFolder,
   AuditRow,
   TaskWithFiles,
@@ -14,13 +15,18 @@ import type {
   TaskInput,
   TaskPatch,
   Note,
-  UpdateStatus
+  UpdateStatus,
+  SceneItem,
+  EmailAccountInfo,
+  EmailConfigInfo,
+  EmailInboxResult,
+  EmailSaveInput
 } from '../../shared/types'
 
 export type { Project }
 export type FileEntry = FileWithProject
 
-export type Module = 'home' | 'projects' | 'library' | 'calendar' | 'ai' | 'settings'
+export type Module = 'home' | 'projects' | 'library' | 'calendar' | 'ai' | 'scenarios' | 'settings'
 export type ProjectTab = 'overview' | 'tasks' | 'files' | 'notes' | 'timeline'
 
 export type DetailKind = 'project' | 'file' | 'note'
@@ -35,13 +41,19 @@ export interface ProjectSwitcherState {
   // Where the popover should attach (top-left of the page anchor).
   // NaN means "centered-fixed" (no anchor).
   anchor: { left: number; top: number } | null
+  // When 'new', the switch opens and immediately focuses the "create project" input.
+  intent?: 'new' | null
 }
 
 export interface LibraryFilter {
   type: string
   query: string
-  sort: 'mtime' | 'name' | 'size'
+  sort: 'mtime' | 'name' | 'size' | 'recent' | 'popular'
   view: 'grid' | 'list'
+  /** Active tag filter; '' = all. */
+  tag: string
+  /** Active Workspace 归属 filter; '' = all, 'unlinked' = 未关联. */
+  project: string
 }
 
 export interface ContextMenuItem {
@@ -58,6 +70,12 @@ export interface Toast {
   message: string
 }
 
+/** "补齐剩余项" banner payload: which scenario the user is mid-way into. */
+export interface ScenarioHint {
+  presetName: string
+  missing: SceneItem[]
+}
+
 interface AppState {
   module: Module
   projects: Project[]
@@ -69,19 +87,29 @@ interface AppState {
   projectSwitcher: ProjectSwitcherState
   density: Density
   wallpaper: Wallpaper
-  theme: 'dark' | 'light'
+  theme: 'dark' | 'light' | 'hermes'
+  uiRadius: 'sharp' | 'default' | 'round'
+  uiAlpha: 'crisp' | 'standard' | 'soft'
+  uiAccent: string
   paletteOpen: boolean
   palettePrefill: string
   currentNoteId: string | null
   contextMenu: { x: number; y: number; items: ContextMenuItem[] } | null
   toasts: Toast[]
+  scenarioHint: ScenarioHint | null
   loading: boolean
   error: string | null
 
   libraryFiles: LibraryFile[]
   libraryFilter: LibraryFilter
+  libraryTags: string[]
+  recommendations: RecommendedFile[]
   inboxFiles: FileRow[]
   watchedFolders: WatchedFolder[]
+  emailConfig: EmailConfigInfo | null
+  emailAccounts: EmailAccountInfo[]
+  emailActiveId: string | null
+  emailInbox: EmailInboxResult | null
   auditRows: AuditRow[]
   projectTasks: TaskWithFiles[]
   todayTasks: TodayTasks
@@ -92,8 +120,16 @@ interface AppState {
   setProjectTab: (t: ProjectTab) => void
   loadLibrary: () => Promise<void>
   setLibraryFilter: (patch: Partial<LibraryFilter>) => void
+  loadLibraryTags: () => Promise<void>
+  loadRecommendations: () => Promise<void>
   loadInbox: () => Promise<void>
   handleInbox: (fileId: string) => Promise<void>
+  loadEmailInfo: () => Promise<void>
+  loadEmailInbox: () => Promise<void>
+  saveEmailConfig: (input: EmailSaveInput) => Promise<void>
+  selectEmail: (id: string) => Promise<void>
+  removeEmail: (id: string) => Promise<void>
+  clearEmailConfig: () => Promise<void>
   loadWatched: () => Promise<void>
   addWatched: (path: string, kind: WatchedFolder['kind']) => Promise<void>
   removeWatched: (id: string) => Promise<void>
@@ -135,10 +171,13 @@ interface AppState {
   revealFile: (id: string) => Promise<void>
   setDensity: (d: Density) => Promise<void>
   setWallpaper: (w: Wallpaper) => Promise<void>
-  setTheme: (t: 'dark' | 'light') => Promise<void>
+  setTheme: (t: 'dark' | 'light' | 'hermes') => Promise<void>
+  setUiRadius: (v: 'sharp' | 'default' | 'round') => Promise<void>
+  setUiAlpha: (v: 'crisp' | 'standard' | 'soft') => Promise<void>
+  setUiAccent: (v: string) => Promise<void>
   openDetail: (detail: SelectedDetail) => void
   closeDetail: () => void
-  openProjectSwitcher: (anchor?: { left: number; top: number } | null) => void
+  openProjectSwitcher: (anchor?: { left: number; top: number } | null, intent?: 'new' | null) => void
   closeProjectSwitcher: () => void
   openPalette: (prefill?: string) => void
   closePalette: () => void
@@ -146,6 +185,9 @@ interface AppState {
   showContextMenu: (x: number, y: number, items: ContextMenuItem[]) => void
   hideContextMenu: () => void
   pushToast: (type: Toast['type'], message: string) => void
+  checkScenarioCompletion: (path: string) => Promise<void>
+  dismissScenarioHint: () => void
+  applyScenarioMissing: () => Promise<void>
   clearError: () => void
 }
 
@@ -161,19 +203,29 @@ export const useAppStore = create<AppState>((set, get) => ({
   density: 'default',
   wallpaper: 'none',
   theme: 'dark',
+  uiRadius: 'default',
+  uiAlpha: 'standard',
+  uiAccent: 'silver',
   paletteOpen: false,
   palettePrefill: '',
   selectedDetail: null,
-  projectSwitcher: { open: false, anchor: null },
+  projectSwitcher: { open: false, anchor: null, intent: null },
   currentNoteId: null,
   contextMenu: null,
   toasts: [],
+  scenarioHint: null,
   loading: false,
   error: null,
   libraryFiles: [],
-  libraryFilter: { type: 'all', query: '', sort: 'mtime', view: 'grid' },
+  libraryFilter: { type: 'all', query: '', sort: 'recent', view: 'grid', tag: '', project: '' },
+  libraryTags: [],
+  recommendations: [],
   inboxFiles: [],
   watchedFolders: [],
+  emailConfig: null,
+  emailAccounts: [],
+  emailActiveId: null,
+  emailInbox: null,
   auditRows: [],
   projectTasks: [],
   todayTasks: { overdue: [], today: [] },
@@ -189,7 +241,15 @@ export const useAppStore = create<AppState>((set, get) => ({
         window.workdeck.project.list(),
         window.workdeck.settings.getAll()
       ])
-      set({ projects, density: settings['ui.density'], wallpaper: settings['app.wallpaper'], theme: settings['app.theme'] })
+      set({
+        projects,
+        density: settings['ui.density'],
+        wallpaper: settings['app.wallpaper'],
+        theme: settings['app.theme'],
+        uiRadius: settings['ui.radius'] ?? 'default',
+        uiAlpha: settings['ui.alpha'] ?? 'standard',
+        uiAccent: settings['ui.accent'] ?? 'silver'
+      })
     } catch (err) {
       set({ error: String(err) })
     }
@@ -312,12 +372,39 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  setUiRadius: async (uiRadius) => {
+    set({ uiRadius })
+    try {
+      await window.workdeck.settings.set('ui.radius', uiRadius)
+    } catch (err) {
+      set({ error: String(err) })
+    }
+  },
+
+  setUiAlpha: async (uiAlpha) => {
+    set({ uiAlpha })
+    try {
+      await window.workdeck.settings.set('ui.alpha', uiAlpha)
+    } catch (err) {
+      set({ error: String(err) })
+    }
+  },
+
+  setUiAccent: async (uiAccent) => {
+    set({ uiAccent })
+    try {
+      await window.workdeck.settings.set('ui.accent', uiAccent)
+    } catch (err) {
+      set({ error: String(err) })
+    }
+  },
+
   openPalette: (prefill) => set({ paletteOpen: true, palettePrefill: prefill ?? '' }),
   closePalette: () => set({ paletteOpen: false }),
   openDetail: (selectedDetail) => set({ selectedDetail }),
   closeDetail: () => set({ selectedDetail: null }),
-  openProjectSwitcher: (anchor = null) => set({ projectSwitcher: { open: true, anchor } }),
-  closeProjectSwitcher: () => set({ projectSwitcher: { open: false, anchor: null } }),
+  openProjectSwitcher: (anchor = null, intent = null) => set({ projectSwitcher: { open: true, anchor, intent } }),
+  closeProjectSwitcher: () => set({ projectSwitcher: { open: false, anchor: null, intent: null } }),
   setCurrentNoteId: (currentNoteId) => set({ currentNoteId }),
 
   showContextMenu: (x, y, items) => set({ contextMenu: { x, y, items } }),
@@ -331,6 +418,36 @@ export const useAppStore = create<AppState>((set, get) => ({
     }, type === 'error' ? 6000 : 4000)
   },
 
+  // ---------- Scenario completion (自动按场景补齐) ----------
+  checkScenarioCompletion: async (path) => {
+    try {
+      const hint = await window.workdeck.scenario.complete(path)
+      if (!hint) return
+      set((s) => {
+        // Keep the current hint if the user still hasn't acted on the same scenario.
+        if (s.scenarioHint && s.scenarioHint.presetName === hint.presetName) return {}
+        return { scenarioHint: hint }
+      })
+    } catch {
+      /* silent — completion hints are best-effort */
+    }
+  },
+
+  dismissScenarioHint: () => set({ scenarioHint: null }),
+
+  applyScenarioMissing: async () => {
+    const hint = get().scenarioHint
+    set({ scenarioHint: null })
+    if (!hint) return
+    try {
+      const r = await window.workdeck.scenario.applyItems(hint.missing)
+      if (r.ok) get().pushToast('success', `已补齐「${hint.presetName}」剩余 ${hint.missing.length} 项`)
+      else get().pushToast('error', `部分未打开：${r.errors.join('；')}`)
+    } catch (err) {
+      get().pushToast('error', String(err))
+    }
+  },
+
   clearError: () => set({ error: null }),
 
   // ---------- Library ----------
@@ -342,6 +459,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         query: libraryFilter.query || undefined,
         sort: libraryFilter.sort,
         order: 'desc',
+        tag: libraryFilter.tag || undefined,
+        project: libraryFilter.project || undefined,
         limit: 1000
       })
       set({ libraryFiles: files })
@@ -352,7 +471,30 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setLibraryFilter: (patch) => {
     set((s) => ({ libraryFilter: { ...s.libraryFilter, ...patch } }))
-    void get().loadLibrary()
+    void get()
+      .loadLibrary()
+      .then(() => void get().loadRecommendations())
+  },
+
+  loadLibraryTags: async () => {
+    try {
+      const libraryTags = await window.workdeck.library.tags()
+      set({ libraryTags })
+    } catch {
+      /* silent — tags are derived and best-effort */
+    }
+  },
+
+  loadRecommendations: async () => {
+    const { libraryFilter, libraryFiles } = get()
+    // Exclude files already on screen so suggestions stay fresh, and scope the
+    // context to the active Workspace when one is selected.
+    const recommended = await window.workdeck.library.recommend({
+      projectId: libraryFilter.project || undefined,
+      excludePaths: libraryFiles.map((f) => f.path),
+      limit: 8
+    })
+    set({ recommendations: recommended })
   },
 
   // ---------- Inbox ----------
@@ -371,6 +513,71 @@ export const useAppStore = create<AppState>((set, get) => ({
       await get().loadInbox()
     } catch (err) {
       set({ error: String(err) })
+    }
+  },
+
+  // ---------- Email inbox ----------
+  loadEmailInfo: async () => {
+    try {
+      const [emailConfig, emailAccounts, emailActiveId] = await Promise.all([
+        window.workdeck.email.info(),
+        window.workdeck.email.list(),
+        window.workdeck.email.activeId()
+      ])
+      set({ emailConfig, emailAccounts, emailActiveId })
+      if (emailConfig?.hasAuth) await get().loadEmailInbox()
+      else set({ emailInbox: null })
+    } catch (err) {
+      set({ error: String(err) })
+    }
+  },
+
+  loadEmailInbox: async () => {
+    try {
+      const emailInbox = await window.workdeck.email.inbox()
+      set({ emailInbox })
+    } catch (err) {
+      set({ error: String(err) })
+    }
+  },
+
+  saveEmailConfig: async (input) => {
+    try {
+      await window.workdeck.email.save(input)
+      get().pushToast('success', `已连接邮箱：${input.email}`)
+      await get().loadEmailInfo()
+    } catch (err) {
+      get().pushToast('error', String(err))
+    }
+  },
+
+  selectEmail: async (id) => {
+    try {
+      await window.workdeck.email.select(id)
+      await get().loadEmailInfo()
+    } catch (err) {
+      get().pushToast('error', String(err))
+    }
+  },
+
+  removeEmail: async (id) => {
+    try {
+      const acc = get().emailAccounts.find((a) => a.id === id)
+      await window.workdeck.email.remove(id)
+      await get().loadEmailInfo()
+      get().pushToast('info', `已移除邮箱：${acc?.email ?? ''}`)
+    } catch (err) {
+      get().pushToast('error', String(err))
+    }
+  },
+
+  clearEmailConfig: async () => {
+    try {
+      await window.workdeck.email.clear()
+      set({ emailConfig: null, emailAccounts: [], emailActiveId: null, emailInbox: null })
+      get().pushToast('info', '已断开邮箱')
+    } catch (err) {
+      get().pushToast('error', String(err))
     }
   },
 

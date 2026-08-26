@@ -9,7 +9,7 @@ import {
   CalendarDots
 } from '@phosphor-icons/react'
 import { useAppStore } from '../store'
-import { Button, EmptyState, Modal } from '../components/ui'
+import { Button, EmptyState, Modal, Select } from '../components/ui'
 import type { CalendarEvent, CalendarRange, EventInput } from '../../../shared/types'
 
 type ViewMode = 'month' | 'week' | 'agenda'
@@ -99,7 +99,6 @@ export function CalendarPage() {
 
   return (
     <main className="workspace">
-      <h1>日历</h1>
       <div className="sub">事件 + 排期任务（Phase 7）· 支持 ICS 导入导出</div>
 
       <div className="card">
@@ -538,12 +537,14 @@ function EventModal({ event, onClose, onSaved }: { event?: CalendarEvent; onClos
       </div>
       <div className="field">
         <span className="label">关联项目</span>
-        <select className="input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-          <option value="">（无）</option>
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>{p.name}</option>
-          ))}
-        </select>
+        <Select
+          value={projectId}
+          onChange={(v) => setProjectId(v)}
+          options={[
+            { label: '（无）', value: '' },
+            ...projects.map((p) => ({ label: p.name, value: p.id }))
+          ]}
+        />
       </div>
     </Modal>
   )

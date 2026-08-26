@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { IPC, EVENTS } from '../main/ipc/channels'
 import type { UpdateStatus, WorkdeckApi } from '../shared/types'
 
@@ -34,7 +34,9 @@ const api: WorkdeckApi = {
   },
   library: {
     list: (q) => ipcRenderer.invoke(IPC.LIBRARY_LIST, q),
-    count: () => ipcRenderer.invoke(IPC.LIBRARY_COUNT)
+    count: () => ipcRenderer.invoke(IPC.LIBRARY_COUNT),
+    tags: () => ipcRenderer.invoke(IPC.LIBRARY_TAGS),
+    recommend: (q) => ipcRenderer.invoke(IPC.LIBRARY_RECOMMEND, q)
   },
   task: {
     listByProject: (projectId) => ipcRenderer.invoke(IPC.TASK_LIST_BY_PROJECT, { projectId }),
@@ -73,9 +75,23 @@ const api: WorkdeckApi = {
     query: (text) => ipcRenderer.invoke(IPC.AI_QUERY, { text }),
     summarize: (projectId) => ipcRenderer.invoke(IPC.AI_SUMMARIZE, { projectId }),
     chat: (input) => ipcRenderer.invoke(IPC.AI_CHAT, input),
+    prepare: () => ipcRenderer.invoke(IPC.AI_PREPARE),
+    prepareOpen: (item) => ipcRenderer.invoke(IPC.AI_PREPARE_OPEN, item),
+    habit: () => ipcRenderer.invoke(IPC.AI_HABIT),
     configGet: () => ipcRenderer.invoke(IPC.AI_CONFIG_GET),
     configSave: (input) => ipcRenderer.invoke(IPC.AI_CONFIG_SAVE, input),
     test: (input) => ipcRenderer.invoke(IPC.AI_TEST, { config: input })
+  },
+  scenario: {
+    list: () => ipcRenderer.invoke(IPC.SCENARIO_LIST),
+    create: (input) => ipcRenderer.invoke(IPC.SCENARIO_CREATE, input),
+    update: (id, patch) => ipcRenderer.invoke(IPC.SCENARIO_UPDATE, { id, patch }),
+    remove: (id) => ipcRenderer.invoke(IPC.SCENARIO_REMOVE, { id }),
+    renameWithAi: (id) => ipcRenderer.invoke(IPC.SCENARIO_RENAME_AI, { id }),
+    learn: () => ipcRenderer.invoke(IPC.SCENARIO_LEARN),
+    apply: (id) => ipcRenderer.invoke(IPC.SCENARIO_APPLY, { id }),
+    applyItems: (items) => ipcRenderer.invoke(IPC.SCENARIO_APPLY_ITEMS, { items }),
+    complete: (path) => ipcRenderer.invoke(IPC.SCENARIO_COMPLETE, { path })
   },
   inbox: {
     list: () => ipcRenderer.invoke(IPC.INBOX_LIST),
@@ -83,9 +99,22 @@ const api: WorkdeckApi = {
     markHandled: (fileId) => ipcRenderer.invoke(IPC.INBOX_MARK_HANDLED, { fileId }),
     markAll: () => ipcRenderer.invoke(IPC.INBOX_MARK_ALL)
   },
+  email: {
+    list: () => ipcRenderer.invoke(IPC.EMAIL_LIST),
+    activeId: () => ipcRenderer.invoke(IPC.EMAIL_ACTIVE_ID),
+    info: () => ipcRenderer.invoke(IPC.EMAIL_INFO),
+    save: (input) => ipcRenderer.invoke(IPC.EMAIL_SAVE, input),
+    select: (id) => ipcRenderer.invoke(IPC.EMAIL_SELECT, id),
+    remove: (id) => ipcRenderer.invoke(IPC.EMAIL_REMOVE, id),
+    clear: () => ipcRenderer.invoke(IPC.EMAIL_CLEAR),
+    test: (input) => ipcRenderer.invoke(IPC.EMAIL_TEST, input),
+    inbox: () => ipcRenderer.invoke(IPC.EMAIL_INBOX),
+    get: (uid) => ipcRenderer.invoke(IPC.EMAIL_GET, uid)
+  },
   watched: {
     list: () => ipcRenderer.invoke(IPC.WATCHED_LIST),
     add: (path, kind) => ipcRenderer.invoke(IPC.WATCHED_ADD, { path, kind }),
+    update: (id, patch) => ipcRenderer.invoke(IPC.WATCHED_UPDATE, { id, patch }),
     remove: (id) => ipcRenderer.invoke(IPC.WATCHED_REMOVE, { id }),
     scan: (folder) => ipcRenderer.invoke(IPC.WATCHED_SCAN, { folder })
   },
@@ -116,6 +145,32 @@ const api: WorkdeckApi = {
     getLayout: () => ipcRenderer.invoke(IPC.HOME_LAYOUT_GET),
     saveLayout: (layout) => ipcRenderer.invoke(IPC.HOME_LAYOUT_SET, layout)
   },
+  boxes: {
+    list: (kind) => ipcRenderer.invoke(IPC.BOXES_LIST, { kind }),
+    launch: (path, kind, name) =>
+      ipcRenderer.invoke(IPC.BOXES_LAUNCH, { path, kind, name }),
+    addPaths: (paths, kind) => ipcRenderer.invoke(IPC.BOXES_ADD_PATHS, { paths, kind }),
+    remove: (id) => ipcRenderer.invoke(IPC.BOXES_REMOVE, { id }),
+    createFolder: () => ipcRenderer.invoke(IPC.BOXES_CREATE_FOLDER),
+    pickAdd: (kind) => ipcRenderer.invoke(IPC.BOXES_PICK_ADD, { kind }),
+    showInFolder: (path) => ipcRenderer.invoke(IPC.BOXES_SHOW_IN_FOLDER, { path }),
+    trash: (path) => ipcRenderer.invoke(IPC.BOXES_TRASH, { path }),
+    resolvePath: (file) => webUtils.getPathForFile(file as never)
+  },
+  clipboard: {
+    list: () => ipcRenderer.invoke(IPC.CLIPBOARD_LIST),
+    copy: (text) => ipcRenderer.invoke(IPC.CLIPBOARD_COPY, { text })
+  },
+  system: {
+    stats: () => ipcRenderer.invoke(IPC.SYSTEM_STATS)
+  },
+  weather: {
+    get: (city) => ipcRenderer.invoke(IPC.WEATHER_GET, { city })
+  },
+  backup: {
+    createManual: () => ipcRenderer.invoke(IPC.BACKUP_CREATE_MANUAL),
+    createAuto: () => ipcRenderer.invoke(IPC.BACKUP_CREATE_AUTO)
+  },
   onUpdateStatus: (cb) => {
     const listener = (_e: unknown, status: UpdateStatus) => cb(status)
     ipcRenderer.on(EVENTS.UPDATE_STATUS, listener)
@@ -128,6 +183,25 @@ const api: WorkdeckApi = {
     ipcRenderer.on(EVENTS.FILE_CHANGED, listener)
     return () => {
       ipcRenderer.removeListener(EVENTS.FILE_CHANGED, listener)
+    }
+  },
+  onClipboardChanged: (cb) => {
+    const listener = (_e: unknown, entry: string) => cb(entry)
+    ipcRenderer.on(EVENTS.CLIPBOARD_CHANGED, listener)
+    return () => {
+      ipcRenderer.removeListener(EVENTS.CLIPBOARD_CHANGED, listener)
+    }
+  },
+  hermes: {
+    check: () => ipcRenderer.invoke(IPC.HERMES_CHECK),
+    send: (text, opts) => ipcRenderer.invoke(IPC.HERMES_SEND, { text, ...opts }),
+    stop: () => ipcRenderer.invoke(IPC.HERMES_STOP),
+    onEvent: (cb) => {
+      const listener = (_e: unknown, ev: unknown) => cb(ev as never)
+      ipcRenderer.on(EVENTS.HERMES_EVENT, listener)
+      return () => {
+        ipcRenderer.removeListener(EVENTS.HERMES_EVENT, listener)
+      }
     }
   }
 }

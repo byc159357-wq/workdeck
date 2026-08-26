@@ -41,12 +41,15 @@ export function ProjectPage() {
   if (!project) {
     return (
       <main className="workspace">
-        <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <Button
             size="sm"
             variant="primary"
             onClick={() =>
-              openProjectSwitcher({ left: 80, top: 56 })
+              openProjectSwitcher({
+                left: Math.max(0, (typeof window !== 'undefined' ? window.innerWidth : 1024) - 322),
+                top: 52
+              })
             }
           >
             <List size={13} style={{ marginRight: 4, verticalAlign: -2 }} />
@@ -73,7 +76,7 @@ function ProjectDetail({ project }: { project: Project }) {
 
   return (
     <main className="workspace">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
+      <div className="page-head" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
         <Button
           size="sm"
           variant="secondary"

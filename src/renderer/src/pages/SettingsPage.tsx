@@ -1,19 +1,10 @@
 import { useEffect, useState } from 'react'
-import type { AiConfig, AiProviderKind, Density, UpdateStatus, Wallpaper, WatchedFolder } from '../../../shared/types'
+import type { AiConfig, AiProviderKind, BackupResult, Density, EmailSaveInput, Settings, UpdateStatus, WatchedFolder } from '../../../shared/types'
 import { LLM_PROVIDERS, findProvider, matchProviderByBaseUrl } from '../../../shared/llm-providers'
 import { useAppStore } from '../store'
-import { Badge, Button, EmptyState } from '../components/ui'
-import { Plus, Trash, FileArrowUp, ArrowClockwise, DownloadSimple, Play, Sparkle, FloppyDisk, TestTube, XCircle } from '@phosphor-icons/react'
-
-const WALLPAPERS: Array<{ id: Wallpaper; label: string; desc: string }> = [
-  { id: 'none', label: '无（纯深色）', desc: '默认背景，最克制' },
-  { id: 'aurora', label: '极光', desc: '紫绿光晕，玻璃感最佳' },
-  { id: 'dusk', label: '暮色', desc: '金橙紫暮光' },
-  { id: 'midnight', label: '午夜', desc: '蓝黑渐变，最低调' },
-  { id: 'porcelain', label: '瓷白（浅色系）', desc: '粉彩蓝紫白，明亮干净' },
-  { id: 'dawn', label: '晨光（浅色系）', desc: '暖金粉与天蓝，柔和清新' },
-  { id: 'spring', label: '春色（浅色系）', desc: '薄荷绿与浅蓝，轻快自然' }
-]
+import { Button, EmptyState, Select } from '../components/ui'
+import { Plus, Trash, FileArrowUp, ArrowClockwise, DownloadSimple, Play, Sparkle, FloppyDisk, SignIn, XCircle, ShieldCheck, Envelope, CaretDown, Palette, FolderOpen, TestTube } from '@phosphor-icons/react'
+import type { Icon } from '@phosphor-icons/react'
 
 const DENSITIES: Array<{ id: Density; label: string; desc: string }> = [
   { id: 'comfortable', label: '宽松（Comfortable）', desc: '宽敞：首页欢迎区、首次引导' },
@@ -28,11 +19,52 @@ const KIND_LABELS: Record<string, string> = {
   custom: '自定义'
 }
 
+const SETTINGS_SECTION_IDS = ['appearance', 'files', 'email', 'ai', 'data'] as const
+type SettingsSection = (typeof SETTINGS_SECTION_IDS)[number]
+
+/** 设置页「二级菜单」：每项对应一组功能，点选后在右侧独立一屏展示。 */
+const SETTINGS_SECTIONS: Array<{ id: SettingsSection; label: string; hint: string; icon: Icon }> = [
+  { id: 'appearance', label: '外观', hint: '主题与显示密度', icon: Palette },
+  { id: 'files', label: '文件与监控', hint: '监控目录与操作审计', icon: FolderOpen },
+  { id: 'email', label: '邮箱', hint: '接入并管理收件箱账号', icon: Envelope },
+  { id: 'ai', label: 'AI 智能', hint: '解析引擎、模型与 API', icon: Sparkle },
+  { id: 'data', label: '数据与更新', hint: '备份、自启、版本更新', icon: ShieldCheck }
+]
+
+/** 主流邮箱服务商的 IMAP 预设，让用户只填账号密码即可自动匹配。 */
+const IMAP_PRESETS: Record<string, { host: string; port: number; secure: boolean }> = {
+  'qq.com': { host: 'imap.qq.com', port: 993, secure: true },
+  'vip.qq.com': { host: 'imap.exmail.qq.com', port: 993, secure: true },
+  'foxmail.com': { host: 'imap.qq.com', port: 993, secure: true },
+  '163.com': { host: 'imap.163.com', port: 993, secure: true },
+  '126.com': { host: 'imap.126.com', port: 993, secure: true },
+  'yeah.net': { host: 'imap.yeah.net', port: 993, secure: true },
+  'gmail.com': { host: 'imap.gmail.com', port: 993, secure: true },
+  'outlook.com': { host: 'outlook.office365.com', port: 993, secure: true },
+  'hotmail.com': { host: 'outlook.office365.com', port: 993, secure: true },
+  'live.cn': { host: 'outlook.office365.com', port: 993, secure: true },
+  'live.com': { host: 'outlook.office365.com', port: 993, secure: true },
+  'office365.com': { host: 'outlook.office365.com', port: 993, secure: true },
+  'icloud.com': { host: 'imap.mail.me.com', port: 993, secure: true },
+  'me.com': { host: 'imap.mail.me.com', port: 993, secure: true },
+  '139.com': { host: 'imap.139.com', port: 993, secure: true },
+  'sina.com': { host: 'imap.sina.com.cn', port: 993, secure: true },
+  'sina.cn': { host: 'imap.sina.cn', port: 993, secure: true },
+  'sohu.com': { host: 'imap.sohu.com', port: 993, secure: true },
+  'aliyun.com': { host: 'imap.aliyun.com', port: 993, secure: true },
+  'yahoo.com': { host: 'imap.mail.yahoo.com', port: 993, secure: true },
+  'yahoo.com.cn': { host: 'imap.mail.yahoo.com.cn', port: 993, secure: true }
+}
+
+function inferImap(email: string): { host: string; port: number; secure: boolean } | null {
+  const m = /@([^@ ]+)\s*$/.exec(email.trim())
+  const preset = m ? IMAP_PRESETS[m[1].toLowerCase()] : undefined
+  return preset ?? null
+}
+
 export function SettingsPage() {
   const density = useAppStore((s) => s.density)
   const setDensity = useAppStore((s) => s.setDensity)
-  const wallpaper = useAppStore((s) => s.wallpaper)
-  const setWallpaper = useAppStore((s) => s.setWallpaper)
   const theme = useAppStore((s) => s.theme)
   const setTheme = useAppStore((s) => s.setTheme)
   const watchedFolders = useAppStore((s) => s.watchedFolders)
@@ -47,6 +79,7 @@ export function SettingsPage() {
   const downloadUpdate = useAppStore((s) => s.downloadUpdate)
   const installUpdate = useAppStore((s) => s.installUpdate)
   const [version, setVersion] = useState('')
+  const [section, setSection] = useState<SettingsSection>('appearance')
 
   useEffect(() => {
     void window.workdeck.app.version().then(setVersion)
@@ -62,182 +95,200 @@ export function SettingsPage() {
 
   return (
     <main className="workspace">
-      <h1>设置</h1>
-      <div className="sub">监控目录、显示密度、操作审计</div>
+      <div className="sub">{SETTINGS_SECTIONS.find((s) => s.id === section)?.hint}</div>
 
-      <div className="card">
-        <div className="card-head">
-          <h3>监控目录</h3>
-          <button className="btn btn-secondary btn-sm" onClick={() => void addFolder()}>
-            <Plus size={13} style={{ marginRight: 4, verticalAlign: -2 }} />
-            添加目录
-          </button>
-        </div>
-        {watchedFolders.length === 0 ? (
-          <EmptyState
-            icon={<FileArrowUp size={40} weight="thin" />}
-            title="还没有监控目录"
-            hint="添加后，目录里的新文件会自动进入收件箱"
-          />
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {watchedFolders.map((w: WatchedFolder) => (
-              <div key={w.id} className="file-row">
-                <span className="file-icon">
-                  {w.kind === 'desktop' ? '桌' : w.kind === 'downloads' ? '载' : w.kind === 'screenshots' ? '截' : '自'}
-                </span>
-                <span className="file-main">
-                  <div className="file-name">{w.path}</div>
-                  <div className="file-meta">{KIND_LABELS[w.kind]}</div>
-                </span>
-                <span className="file-actions">
-                  <button className="mini-btn" onClick={() => void scanWatched(w.path)}>
-                    重新扫描
-                  </button>
-                  <button
-                    className="mini-btn danger"
-                    title="移除监控（不删除文件）"
-                    onClick={() => {
-                      if (confirm(`移除监控目录「${w.path}」？只停止监控，不删除任何文件。`)) {
-                        void removeWatched(w.id)
-                      }
-                    }}
-                  >
-                    <Trash size={13} />
-                  </button>
-                </span>
+      <div className="settings-layout">
+        {/* 二级菜单：按功能分组，点选后在右侧独立一屏展示 */}
+        <nav className="settings-nav" aria-label="设置分组">
+          {SETTINGS_SECTIONS.map((s) => {
+            const Active = s.icon
+            return (
+              <button
+                key={s.id}
+                type="button"
+                className={`settings-nav-item ${section === s.id ? 'active' : ''}`}
+                onClick={() => setSection(s.id)}
+              >
+                <Active size={16} weight={section === s.id ? 'fill' : 'regular'} />
+                <span>{s.label}</span>
+              </button>
+            )
+          })}
+        </nav>
+
+        <div className="settings-content">
+          {/* —— 外观：主题 + 显示密度 —— */}
+          {section === 'appearance' && (
+            <>
+              <div className="card">
+                <div className="card-head">
+                  <h3>主题</h3>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {(
+                    [
+                      { id: 'dark', label: '深色', desc: '默认玻璃深色，低光环境舒适' },
+                      { id: 'hermes', label: 'Hermes · 张扬蓝', desc: '纯白画布 · 张狂电光蓝 · Hermes Agent' },
+                      { id: 'light', label: '浅色', desc: '明亮浅色，适合日间' }
+                    ] as const
+                  ).map((t) => (
+                    <div
+                      key={t.id}
+                      className={`file-row ${theme === t.id ? 'selected' : ''}`}
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => void setTheme(t.id)}
+                    >
+                      <span className="file-main">
+                        <div className="file-name">{t.label}</div>
+                        <div className="file-meta">{t.desc}</div>
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            ))}
-          </div>
-        )}
-      </div>
 
-      <div className="card">
-        <div className="card-head">
-          <h3>显示密度</h3>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {DENSITIES.map((d) => (
-            <div
-              key={d.id}
-              className={`file-row ${density === d.id ? 'selected' : ''}`}
-              style={{ cursor: 'pointer' }}
-              onClick={() => void setDensity(d.id)}
-            >
-              <span className="file-main">
-                <div className="file-name">{d.label}</div>
-                <div className="file-meta">{d.desc}</div>
-              </span>
-              {density === d.id && <Badge kind="accent">当前</Badge>}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="card-head">
-          <h3>主题</h3>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {(
-            [
-              { id: 'dark', label: '深色', desc: '默认玻璃深色，低光环境舒适' },
-              { id: 'light', label: '浅色', desc: '明亮浅色，适合日间' }
-            ] as const
-          ).map((t) => (
-            <div
-              key={t.id}
-              className={`file-row ${theme === t.id ? 'selected' : ''}`}
-              style={{ cursor: 'pointer' }}
-              onClick={() => void setTheme(t.id)}
-            >
-              <span className="file-main">
-                <div className="file-name">{t.label}</div>
-                <div className="file-meta">{t.desc}</div>
-              </span>
-              {theme === t.id && <Badge kind="accent">当前</Badge>}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="card-head">
-          <h3>壁纸背景</h3>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {WALLPAPERS.map((w) => (
-            <div
-              key={w.id}
-              className={`file-row ${wallpaper === w.id ? 'selected' : ''}`}
-              style={{ cursor: 'pointer' }}
-              onClick={() => void setWallpaper(w.id)}
-            >
-              <span className="file-main">
-                <div className="file-name">{w.label}</div>
-                <div className="file-meta">{w.desc}</div>
-              </span>
-              {wallpaper === w.id && <Badge kind="accent">当前</Badge>}
-            </div>
-          ))}
-          <div className="file-meta">应用内壁纸层（渐变光晕），透过半透明玻璃卡片透出</div>
-        </div>
-      </div>
-
-      <AiSettingsCard />
-
-      <div className="card">
-        <div className="card-head">
-          <h3>操作审计（最近 50 条）</h3>
-        </div>        {auditRows.length === 0 ? (
-          <div className="file-meta" style={{ padding: 'var(--space-2) 0' }}>
-            暂无记录。移动文件等写操作会自动记录到这里。
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {auditRows.map((a) => (
-              <div key={a.id} className="file-row" style={{ minHeight: 0, padding: 'var(--space-1) var(--space-2)' }}>
-                <span className="file-meta" style={{ minWidth: 130 }}>{a.ts}</span>
-                <span className="file-name" style={{ minWidth: 90 }}>{a.action}</span>
-                <span className="file-meta" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {a.detail}
-                </span>
+              <div className="card">
+                <div className="card-head">
+                  <h3>显示密度</h3>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {DENSITIES.map((d) => (
+                    <div
+                      key={d.id}
+                      className={`file-row ${density === d.id ? 'selected' : ''}`}
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => void setDensity(d.id)}
+                    >
+                      <span className="file-main">
+                        <div className="file-name">{d.label}</div>
+                        <div className="file-meta">{d.desc}</div>
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            ))}
-          </div>
-        )}
-      </div>
+            </>
+          )}
 
-      <div className="card">
-        <div className="card-head">
-          <h3>关于与更新</h3>
-          <button className="btn btn-secondary btn-sm" onClick={() => void checkForUpdates()}>
-            <ArrowClockwise size={13} style={{ marginRight: 4, verticalAlign: -2 }} />
-            检查更新
-          </button>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <div className="file-meta">Workdeck v{version} · Windows 本地优先个人工作台 · MVP 0.2</div>
-          <div className="file-row" style={{ minHeight: 0, padding: '0.5rem 0.5rem' }}>
-            <span className="file-main">
-              <div className="file-name">{updateLabel(updateStatus)}</div>
-              <div className="file-meta">{updateHint(updateStatus)}</div>
-            </span>
-            <span className="file-actions">
-              {updateStatus.state === 'available' && (
-                <button className="mini-btn" onClick={() => void downloadUpdate()}>
-                  <DownloadSimple size={13} style={{ marginRight: 2, verticalAlign: -2 }} />
-                  下载
-                </button>
-              )}
-              {updateStatus.state === 'downloaded' && (
-                <button className="mini-btn" onClick={() => void installUpdate()}>
-                  <Play size={13} style={{ marginRight: 2, verticalAlign: -2 }} />
-                  重启安装
-                </button>
-              )}
-            </span>
-          </div>
+          {/* —— 文件与监控：监控目录 + 审计 —— */}
+          {section === 'files' && (
+            <>
+              <div className="card">
+                <div className="card-head">
+                  <h3>监控目录</h3>
+                  <button className="btn btn-secondary btn-sm" onClick={() => void addFolder()}>
+                    <Plus size={13} style={{ marginRight: 4, verticalAlign: -2 }} />
+                    添加目录
+                  </button>
+                </div>
+                {watchedFolders.length === 0 ? (
+                  <EmptyState
+                    icon={<FileArrowUp size={40} weight="thin" />}
+                    title="还没有监控目录"
+                    hint="添加后，目录里的新文件会自动进入收件箱"
+                  />
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {watchedFolders.map((w: WatchedFolder) => (
+                      <div key={w.id} className="file-row">
+                        <span className="file-icon">
+                          {w.kind === 'desktop' ? '桌' : w.kind === 'downloads' ? '载' : w.kind === 'screenshots' ? '截' : '自'}
+                        </span>
+                        <span className="file-main">
+                          <div className="file-name">{w.path}</div>
+                          <div className="file-meta">{KIND_LABELS[w.kind]}</div>
+                        </span>
+                        <span className="file-actions">
+                          <button className="mini-btn" onClick={() => void scanWatched(w.path)}>
+                            重新扫描
+                          </button>
+                          <button
+                            className="mini-btn danger"
+                            title="移除监控（不删除文件）"
+                            onClick={() => {
+                              if (confirm(`移除监控目录「${w.path}」？只停止监控，不删除任何文件。`)) {
+                                void removeWatched(w.id)
+                              }
+                            }}
+                          >
+                            <Trash size={13} />
+                          </button>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="card">
+                <div className="card-head">
+                  <h3>操作审计（最近 50 条）</h3>
+                </div>
+                {auditRows.length === 0 ? (
+                  <div className="file-meta" style={{ padding: 'var(--space-2) 0' }}>
+                    暂无记录。移动文件等写操作会自动记录到这里。
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {auditRows.map((a) => (
+                      <div key={a.id} className="file-row" style={{ minHeight: 0, padding: 'var(--space-1) var(--space-2)' }}>
+                        <span className="file-meta" style={{ minWidth: 130 }}>{a.ts}</span>
+                        <span className="file-name" style={{ minWidth: 90 }}>{a.action}</span>
+                        <span className="file-meta" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {a.detail}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* —— 邮箱 —— */}
+          {section === 'email' && <EmailSettingsCard />}
+
+          {/* —— AI 智能 —— */}
+          {section === 'ai' && <AiSettingsCard />}
+
+          {/* —— 数据与更新：备份自启 + 关于版本 —— */}
+          {section === 'data' && (
+            <>
+              <DataSafetyCard />
+              <div className="card">
+                <div className="card-head">
+                  <h3>关于与更新</h3>
+                  <button className="btn btn-secondary btn-sm" onClick={() => void checkForUpdates()}>
+                    <ArrowClockwise size={13} style={{ marginRight: 4, verticalAlign: -2 }} />
+                    检查更新
+                  </button>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div className="file-meta">Workdeck v{version} · Windows 本地优先个人工作台 · MVP 0.2</div>
+                  <div className="file-row" style={{ minHeight: 0, padding: '0.5rem 0.5rem' }}>
+                    <span className="file-main">
+                      <div className="file-name">{updateLabel(updateStatus)}</div>
+                      <div className="file-meta">{updateHint(updateStatus)}</div>
+                    </span>
+                    <span className="file-actions">
+                      {updateStatus.state === 'available' && (
+                        <button className="mini-btn" onClick={() => void downloadUpdate()}>
+                          <DownloadSimple size={13} style={{ marginRight: 2, verticalAlign: -2 }} />
+                          下载
+                        </button>
+                      )}
+                      {updateStatus.state === 'downloaded' && (
+                        <button className="mini-btn" onClick={() => void installUpdate()}>
+                          <Play size={13} style={{ marginRight: 2, verticalAlign: -2 }} />
+                          重启安装
+                        </button>
+                      )}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </main>
@@ -275,6 +326,403 @@ function updateHint(s: UpdateStatus): string {
     default:
       return '自动更新（electron-updater）'
   }
+}
+
+/* ============ 邮箱（收件箱接入 IMAP） ============ */
+/**
+ * 「登录式」极简配置：只填邮箱 + 密码/授权码，域名自动识别匹配 IMAP 服务器。
+ * 高级参数（服务器 / 端口 / SSL）收进折叠区，识别失败或企业邮箱时才需要手动改。
+ */
+function EmailSettingsCard() {
+  const emailConfig = useAppStore((s) => s.emailConfig)
+  const emailAccounts = useAppStore((s) => s.emailAccounts)
+  const emailActiveId = useAppStore((s) => s.emailActiveId)
+  const loadEmailInfo = useAppStore((s) => s.loadEmailInfo)
+  const saveEmailConfig = useAppStore((s) => s.saveEmailConfig)
+  const selectEmail = useAppStore((s) => s.selectEmail)
+  const removeEmail = useAppStore((s) => s.removeEmail)
+  const pushToast = useAppStore((s) => s.pushToast)
+
+  // editId === '' means "添加新邮箱"; otherwise the id of the account being edited.
+  const [editId, setEditId] = useState<string>('')
+  const [email, setEmail] = useState('')
+  const [host, setHost] = useState('')
+  const [port, setPort] = useState('993')
+  const [secure, setSecure] = useState(true)
+  const [authCode, setAuthCode] = useState('')
+  const [autoMatched, setAutoMatched] = useState(false)
+  const [showAdvanced, setShowAdvanced] = useState(false)
+  const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState<string | null>(null)
+
+  useEffect(() => {
+    void loadEmailInfo()
+  }, [loadEmailInfo])
+
+  const editingAccount = emailAccounts.find((a) => a.id === editId) ?? null
+
+  // Fresh state for the add/edit form.
+  const resetForm = (id: string, account?: { email: string; host: string; port: number; secure: boolean }) => {
+    setEditId(id)
+    setEmail(account?.email ?? '')
+    setHost(account?.host ?? '')
+    setPort(account ? String(account.port) : '993')
+    setSecure(account?.secure ?? true)
+    setAuthCode('')
+    setAutoMatched(false)
+    setShowAdvanced(false)
+    setTestResult(null)
+  }
+
+  // Auto-fill server settings from the email's domain as the user types/leaves the field.
+  const applyAutoMatch = (address: string) => {
+    const preset = inferImap(address)
+    if (preset) {
+      setHost(preset.host)
+      setPort(String(preset.port))
+      setSecure(preset.secure)
+      setAutoMatched(true)
+    } else {
+      setAutoMatched(false)
+    }
+  }
+
+  // Resolve the final server config; when the user left 服务器/host empty,
+  // auto-match from the email's domain (synchronously, so保存用的值是最新的).
+  const resolveInput = (): EmailSaveInput => {
+    const preset = host.trim() ? null : inferImap(email)
+    return {
+      id: editId || undefined,
+      email: email.trim(),
+      host: host.trim() || preset?.host || '',
+      port: preset ? preset.port : parseInt(port, 10) || 993,
+      secure: preset ? preset.secure : secure,
+      authCode: authCode.trim()
+    }
+  }
+
+  const login = async () => {
+    const input = resolveInput()
+    if (!input.email || !input.host) {
+      pushToast('error', '请先填写邮箱账号，或展开高级设置填写 IMAP 服务器')
+      return
+    }
+    // 已连接过的账号：密码留空则沿用已保存的授权码（后端自动回退）。
+    if (!input.authCode && !editingAccount?.hasAuth) {
+      pushToast('error', '请填写密码 / 授权码')
+      return
+    }
+    // Mirror the resolved server settings back into the form for feedback.
+    setHost(input.host)
+    setPort(String(input.port))
+    setSecure(input.secure)
+    setAutoMatched(inferImap(input.email) != null)
+    await saveEmailConfig(input)
+    setAuthCode('')
+    setTestResult(null)
+    resetForm('')
+  }
+
+  const test = async () => {
+    const input = resolveInput()
+    if (!input.email || !input.host) {
+      setTestResult('请先填写邮箱账号，或展开高级设置填写 IMAP 服务器')
+      return
+    }
+    if (!input.authCode && !emailConfig?.hasAuth) {
+      setTestResult('请先填写密码 / 授权码再测试')
+      return
+    }
+    setHost(input.host)
+    setPort(String(input.port))
+    setTesting(true)
+    setTestResult(null)
+    try {
+      const r = await window.workdeck.email.test(input)
+      setTestResult(r.ok ? '连接成功，账号密码有效' : `连接失败：${r.error ?? '未知错误'}`)
+    } catch (err) {
+      setTestResult(`连接失败：${String(err)}`)
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h3>
+          <Envelope size={15} style={{ marginRight: 4, verticalAlign: -2 }} />
+          邮箱（收件箱）
+        </h3>
+        <span className="file-meta">
+          {emailConfig?.hasAuth
+            ? `当前 ${emailConfig.email} · 共 ${emailAccounts.length} 个`
+            : '可添加多个邮箱，收件箱里切换查看各自未读'}
+        </span>
+      </div>
+
+      {/* 已接入的邮箱：始终显示，用于切换 / 编辑 / 移除 */}
+      {emailAccounts.length === 0 ? (
+        <div className="file-meta" style={{ marginBottom: 'var(--space-2)' }}>
+          还没有接入邮箱，填写下方信息即可添加第一个。
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 'var(--space-2)' }}>
+          {emailAccounts.map((a) => (
+            <div key={a.id} className="file-row" style={{ minHeight: 0, padding: '0.35rem 0.5rem', gap: 8 }}>
+              <span className="file-main" style={{ cursor: 'pointer', minWidth: 0 }} onClick={() => void selectEmail(a.id)}>
+                <div className="file-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {a.email}
+                  {a.id === emailActiveId && (
+                    <span className="badge badge-primary" style={{ marginLeft: 8, fontSize: 'var(--fs-micro)' }}>
+                      当前
+                    </span>
+                  )}
+                </div>
+                <div className="file-meta">{a.host}:{a.port}</div>
+              </span>
+              <span className="file-actions" style={{ flexShrink: 0 }}>
+                {a.id !== emailActiveId && (
+                  <button className="mini-btn" onClick={() => void selectEmail(a.id)}>
+                    设为当前
+                  </button>
+                )}
+                <button className="mini-btn" onClick={() => resetForm(a.id, a)}>
+                  编辑
+                </button>
+                <button className="mini-btn" onClick={() => void removeEmail(a.id)}>
+                  移除
+                </button>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {editId === '' && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 var(--space-1)' }}>
+          <Plus size={13} style={{ color: 'var(--accent)' }} />
+          <span className="file-meta">再添加一个邮箱</span>
+        </div>
+      )}
+      {editId !== '' && (
+        <div className="file-meta" style={{ marginBottom: 'var(--space-1)' }}>
+          正在编辑：{editingAccount?.email ?? '…'}（密码留空则沿用已保存的授权码）
+        </div>
+      )}
+
+      <div className="field">
+        <span className="label">邮箱账号</span>
+        <input
+          className="input"
+          placeholder="you@qq.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          onBlur={() => applyAutoMatch(email)}
+          spellCheck={false}
+        />
+      </div>
+
+      <div className="field">
+        <span className="label">密码 / 授权码</span>
+        <input
+          className="input"
+          type="password"
+          placeholder="邮箱密码，部分邮箱用「授权码」"
+          value={authCode}
+          onChange={(e) => setAuthCode(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') void login()
+          }}
+          spellCheck={false}
+        />
+        <div className="file-meta" style={{ marginTop: '0.25rem' }}>
+          {email && !inferImap(email) && host.trim() ? (
+            <span style={{ color: 'var(--accent)' }}>未识别的邮箱域名 —— 需在下方高级设置里确认 IMAP 服务器。</span>
+          ) : (
+            <>
+              QQ / 163 / Gmail 等会自动识别服务器。部分邮箱需先在网页开启 IMAP 服务、获取「授权码」再用。
+              密码仅本机加密存储。
+            </>
+          )}
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 'var(--space-1)' }}>
+        <button className="btn btn-primary" onClick={() => void login()}>
+          <SignIn size={15} style={{ marginRight: 6, verticalAlign: -2 }} />
+          {editId ? '保存修改' : emailConfig?.hasAuth ? '添加并设为当前' : '接入邮箱'}
+        </button>
+        <button
+          className="btn btn-ghost btn-sm"
+          style={{ marginLeft: 'auto', color: 'var(--text-2)' }}
+          onClick={() => setShowAdvanced((v) => !v)}
+        >
+          <CaretDown size={13} style={{ marginRight: 4, verticalAlign: -2, transform: showAdvanced ? 'rotate(180deg)' : 'none' }} />
+          高级设置
+        </button>
+      </div>
+
+      {showAdvanced && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', marginTop: 'var(--space-1)' }}>
+          <div style={{ display: 'flex', gap: 12 }}>
+            <div className="field" style={{ flex: 2 }}>
+              <span className="label">IMAP 服务器</span>
+              <input
+                className="input"
+                placeholder="imap.qq.com"
+                value={host}
+                onChange={(e) => setHost(e.target.value)}
+                spellCheck={false}
+              />
+            </div>
+            <div className="field" style={{ flex: 1 }}>
+              <span className="label">端口</span>
+              <input
+                className="input"
+                inputMode="numeric"
+                placeholder="993"
+                value={port}
+                onChange={(e) => setPort(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <label className="file-row" style={{ cursor: 'pointer', padding: '0.25rem 0.5rem', gap: 8 }}>
+              <input
+                type="checkbox"
+                checked={secure}
+                onChange={(e) => setSecure(e.target.checked)}
+                style={{ accentColor: 'var(--accent)' }}
+              />
+              <span style={{ fontSize: 'var(--fs-caption)' }}>SSL / TLS 加密</span>
+            </label>
+            <button className="btn btn-secondary btn-sm" onClick={() => void test()} disabled={testing}>
+              <TestTube size={14} style={{ marginRight: 4, verticalAlign: -2 }} />
+              {testing ? '测试中…' : '测试连接'}
+            </button>
+            <span className="file-meta" style={{ marginLeft: 'auto' }}>
+              {autoMatched ? '已按域名自动匹配，可手动覆盖' : '未自动匹配，请手动填写'}
+            </span>
+          </div>
+
+          {testResult && (
+            <div className="file-meta" style={{ whiteSpace: 'pre-line' }}>
+              <ShieldCheck size={13} style={{ marginRight: 4, verticalAlign: -2 }} />
+              {testResult}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* ============ 数据与常驻（backup + 开机自启 + 系统托盘） ============ */
+function DataSafetyCard() {
+  const pushToast = useAppStore((s) => s.pushToast)
+  const [openAtLogin, setOpenAtLogin] = useState(false)
+  const [latest, setLatest] = useState<BackupResult | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    void window.workdeck.settings.getAll().then((s: Settings) => setOpenAtLogin(s['app.openAtLogin']))
+  }, [])
+
+  const run = async (fn: () => Promise<BackupResult | null>) => {
+    setBusy(true)
+    try {
+      const r = await fn()
+      if (!r) {
+        pushToast('info', '已取消备份')
+        return
+      }
+      setLatest(r)
+      pushToast(r.integrity === 'ok' ? 'success' : 'error', `备份完成：${fmtSize(r.size)}，完整性校验${r.integrity === 'ok' ? '通过' : '异常'}`)
+    } catch (err) {
+      pushToast('error', `备份失败：${String(err)}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const toggleAutostart = async () => {
+    const next = !openAtLogin
+    setOpenAtLogin(next)
+    await window.workdeck.settings.set('app.openAtLogin', next)
+    pushToast('success', next ? '已开启开机自启' : '已关闭开机自启')
+  }
+
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h3>
+          <ShieldCheck size={15} style={{ marginRight: 4, verticalAlign: -2 }} />
+          数据与常驻
+        </h3>
+        <span className="file-meta">数据备份 · 开机自启 · 系统托盘</span>
+      </div>
+
+      <div className="file-row">
+        <span className="file-main">
+          <div className="file-name">开机自启</div>
+          <div className="file-meta">登录系统后自动启动 Workdeck</div>
+        </span>
+        <span className="file-actions">
+          <button
+            className="mini-btn"
+            style={{
+              minWidth: 58,
+              justifyContent: 'center',
+              background: openAtLogin ? 'var(--accent)' : 'transparent',
+              color: openAtLogin ? '#fff' : 'var(--text)',
+              outline: '1px solid var(--border)'
+            }}
+            onClick={() => void toggleAutostart()}
+          >
+            {openAtLogin ? '开启' : '关闭'}
+          </button>
+        </span>
+      </div>
+
+      <div className="file-row">
+        <span className="file-main">
+          <div className="file-name">数据库备份</div>
+          <div className="file-meta">
+            每 6 小时自动备份一次（保留最近 5 份）。手动备份可自选保存位置。
+          </div>
+        </span>
+        <span className="file-actions">
+          <button className="mini-btn" onClick={() => void run(() => window.workdeck.backup.createAuto())} disabled={busy}>
+            <FloppyDisk size={13} style={{ marginRight: 2, verticalAlign: -2 }} />
+            立即自动备份
+          </button>
+          <button className="mini-btn" onClick={() => void run(() => window.workdeck.backup.createManual())} disabled={busy}>
+            <DownloadSimple size={13} style={{ marginRight: 2, verticalAlign: -2 }} />
+            手动备份…
+          </button>
+        </span>
+      </div>
+
+      {latest && (
+        <div className="file-row" style={{ background: 'var(--card-2, rgba(255,255,255,0.03))', borderRadius: 'var(--radius-sm)', padding: 'var(--space-2)' }}>
+          <div className="file-main">
+            <div className="file-name" style={{ wordBreak: 'break-all' }}>{latest.file}</div>
+            <div className="file-meta" style={{ whiteSpace: 'pre-wrap' }}>
+              {fmtSize(latest.size)} · {latest.tables} 张表 · 完整性 {latest.integrity === 'ok' ? '通过 ✓' : '校验失败'}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function fmtSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 /* ============ AI provider configuration ============ */
@@ -395,11 +843,9 @@ function AiSettingsCard() {
         <>
           <div className="field">
             <span className="label">提供商</span>
-            <select
-              className="input"
+            <Select
               value={providerId}
-              onChange={(e) => {
-                const id = e.target.value
+              onChange={(id) => {
                 setProviderId(id)
                 const p = findProvider(id)
                 if (p) {
@@ -415,13 +861,8 @@ function AiSettingsCard() {
                   }
                 }
               }}
-            >
-              {LLM_PROVIDERS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
+              options={LLM_PROVIDERS.map((p) => ({ label: p.label, value: p.id }))}
+            />
             {(() => {
               const p = findProvider(providerId)
               return p?.note ? (
@@ -457,19 +898,17 @@ function AiSettingsCard() {
               const known = p!.models.includes(model)
               return (
                 <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
-                  <select
-                    className="input"
+                  <Select
                     style={{ flex: 1, minWidth: 0 }}
                     value={known ? model : '__custom'}
-                    onChange={(e) => {
-                      if (e.target.value !== '__custom') setModel(e.target.value)
+                    onChange={(v) => {
+                      if (v !== '__custom') setModel(v)
                     }}
-                  >
-                    {p!.models.map((m) => (
-                      <option key={m} value={m}>{m}</option>
-                    ))}
-                    <option value="__custom">自定义…</option>
-                  </select>
+                    options={[
+                      ...p!.models.map((m) => ({ label: m, value: m })),
+                      { label: '自定义…', value: '__custom' }
+                    ]}
+                  />
                   {!known && (
                     <input
                       className="input"

@@ -67,6 +67,26 @@ describe('parseIntent (rules-based Chinese)', () => {
     expect(r.intent?.params.target).toBe('Brand 项目')
   })
 
+  it('parses open_scenario from 做个/开始做', () => {
+    const r1 = parseIntent('我要做个海报')
+    expect(r1.intent?.action).toBe('open_scenario')
+    expect(r1.intent?.params.scenario).toBe('海报')
+
+    const r2 = parseIntent('继续做象山海报')
+    expect(r2.intent?.action).toBe('open_scenario')
+    expect(r2.intent?.params.scenario).toBe('象山海报')
+
+    const r3 = parseIntent('打开场景 月报')
+    expect(r3.intent?.action).toBe('open_scenario')
+    expect(r3.intent?.params.scenario).toBe('月报')
+  })
+
+  it('does not treat bare 做X or task-ish phrases as a scenario', () => {
+    expect(parseIntent('做海报').intent?.action).toBe('search')
+    expect(parseIntent('明天交报告').intent?.action).toBe('create_task')
+    expect(parseIntent('帮我准备工作').intent?.action).not.toBe('open_scenario')
+  })
+
   it('falls back to search for plain text', () => {
     const r = parseIntent('品牌视觉规范')
     expect(r.intent?.action).toBe('search')

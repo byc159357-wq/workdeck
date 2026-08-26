@@ -25,10 +25,10 @@ export function ProjectSwitcher() {
       if (e.key === 'Escape') close()
     }
     window.addEventListener('keydown', onKey)
-    // Auto-focus "new project" when the user just hit +
-    if (creating) requestAnimationFrame(() => inputRef.current?.focus())
+    // Auto-focus "new project" when the user just hit + or opened via「新建项目」
+    if (creating || state.intent === 'new') requestAnimationFrame(() => inputRef.current?.focus())
     return () => window.removeEventListener('keydown', onKey)
-  }, [state.open, creating, close])
+  }, [state.open, creating, close, state.intent])
 
   if (!state.open) return null
 

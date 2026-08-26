@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { normalizePath, extOf, nameOf, classifyType } from '../path-utils'
+import { normalizePath, extOf, nameOf, classifyType, isInstaller } from '../path-utils'
 
 describe('path-utils', () => {
   it('normalizes forward slashes to backslashes', () => {
@@ -44,5 +44,18 @@ describe('path-utils', () => {
 
   it('falls back to other', () => {
     expect(classifyType('C:\\x\\weird.zzz', 'zzz')).toBe('other')
+  })
+
+  it('detects installers by name and msi extension', () => {
+    expect(isInstaller('C:\\Downloads\\setup.exe')).toBe(true)
+    expect(isInstaller('C:\\Downloads\\VSCodeUserSetup-x64.exe')).toBe(true)
+    expect(isInstaller('C:\\Downloads\\安装包123.zip')).toBe(true)
+    expect(isInstaller('C:\\Downloads\\tool.msi')).toBe(true)
+    expect(isInstaller('C:\\Downloads\\app.msi')).toBe(true)
+    // Real apps / ROMs / media are NOT installers.
+    expect(isInstaller('C:\\Desktop\\ROMS.lnk')).toBe(false)
+    expect(isInstaller('C:\\Desktop\\微信.lnk')).toBe(false)
+    expect(isInstaller('C:\\Downloads\\song.mp3')).toBe(false)
+    expect(isInstaller('C:\\Downloads\\设计稿.psd')).toBe(false)
   })
 })

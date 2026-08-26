@@ -17,6 +17,7 @@ export type AiAction =
   | 'move_file'
   | 'summarize'
   | 'search'
+  | 'open_scenario'
 
 export interface AiIntent {
   action: AiAction
@@ -173,6 +174,25 @@ export function parseIntent(text: string): AiParseResult {
       params: { target: sum[2]?.trim() ?? null },
       confidence: 0.9,
       explanation: `总结${sum[2] ? `「${sum[2].trim()}」` : '当前上下文'}`
+    })
+  }
+
+  // ---------- open_scenario: 做个/开始做/继续做 <场景> ----------
+  // Intent signal only — the renderer resolves the name against saved scenario
+  // presets (fuzzy match) and opens the whole batch after a preview.
+  if (
+    candidates.length === 0 &&
+    /(做一个|做个|制作|来做|去做|开始做|继续做|接着做|开做|打开场景|开始场景|来个|来一个)/.test(t)
+  ) {
+    const m = t.match(
+      /(?:做一个|做个|制作|来做|去做|开始做|继续做|接着做|开做|打开场景|开始场景|来个|来一个)(.+)/i
+    )
+    const name = stripDateWords((m?.[1] ?? t).trim()) || t
+    push({
+      action: 'open_scenario',
+      params: { scenario: name },
+      confidence: 0.7,
+      explanation: `开启场景「${name}」`
     })
   }
 

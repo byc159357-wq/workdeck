@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { LayoutItem } from '../lib/grid-layout'
 import type { GridPx } from '../hooks/useGridDragResize'
-import { X, DotsSix } from '@phosphor-icons/react'
+import { X, DotsSix, PencilSimple } from '@phosphor-icons/react'
 
 interface Props {
   item: LayoutItem
@@ -9,6 +9,7 @@ interface Props {
   onDragStart: (item: LayoutItem, e: React.MouseEvent) => void
   onResizeStart: (item: LayoutItem, e: React.MouseEvent) => void
   onRemove: (id: string) => void
+  onRename: (title: string) => void
   title?: string
   children: ReactNode
 }
@@ -18,10 +19,22 @@ interface Props {
  * parent supplies the pixel grid. Drag/resize handles wire to the hook.
  */
 export function DashboardCard(props: Props) {
-  const { item, grid, onDragStart, onResizeStart, onRemove, title, children } = props
+  const { item, grid, onDragStart, onResizeStart, onRemove, onRename, title, children } = props
   const [hover, setHover] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [resizing, setResizing] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const currentTitle = title ?? defaultTitle(item.kind)
+  const startEdit = () => {
+    setDraft(currentTitle)
+    setEditing(true)
+  }
+  const commitEdit = () => {
+    setEditing(false)
+    const t = draft.trim()
+    if (t && t !== currentTitle) onRename(t)
+  }
   const left = item.px?.left ?? item.x * grid.colW + 6 // 6px gutter (12px card gap)
   const top = item.px?.top ?? item.y * grid.rowH + 6
   const width = item.w * grid.colW - 12
@@ -49,6 +62,7 @@ export function DashboardCard(props: Props) {
 
   return (
     <div
+      data-card
       style={{
         position: 'absolute',
         left,
@@ -104,11 +118,63 @@ export function DashboardCard(props: Props) {
           }}
           title="按住拖动"
         >
-          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
             <DotsSix size={14} color="var(--text-3)" />
-            <span className="card-title" style={{ fontSize: 'var(--fs-body-sm)', fontWeight: 600 }}>
-              {title ?? defaultTitle(item.kind)}
-            </span>
+            {editing ? (
+              <input
+                autoFocus
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onBlur={commitEdit}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') commitEdit()
+                  else if (e.key === 'Escape') {
+                    setDraft(currentTitle)
+                    setEditing(false)
+                  }
+                }}
+                onMouseDown={(e) => e.stopPropagation()}
+                style={{
+                  fontSize: 'var(--fs-body-sm)',
+                  fontWeight: 600,
+                  width: 'min(220px, 100%)',
+                  padding: '1px 6px',
+                  border: '1px solid var(--accent, #6c8cff)',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'var(--surface-2)',
+                  color: 'var(--text-1)',
+                  outline: 'none'
+                }}
+              />
+            ) : (
+              <span
+                className="card-title"
+                title="点击重命名"
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={startEdit}
+                style={{
+                  fontSize: 'var(--fs-body-sm)',
+                  fontWeight: 600,
+                  cursor: 'text',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis'
+                }}
+              >
+                {currentTitle}
+                <PencilSimple
+                  size={11}
+                  style={{
+                    flexShrink: 0,
+                    opacity: hover ? 1 : 0,
+                    transition: 'opacity var(--dur-fast) var(--ease-out)'
+                  }}
+                />
+              </span>
+            )}
           </span>
           <button
             className="icon-btn"
@@ -135,7 +201,15 @@ export function DashboardCard(props: Props) {
             <X size={14} />
           </button>
         </div>
-        <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>{children}</div>
+        {/* Card body is a CSS container: each widget can adapt its layout to
+            the card's live size (narrow/wide, short/tall) via @container rules —
+            this is what makes every card "scale down into an appropriate style". */}
+        <div
+          className="card-content"
+          style={{ flex: 1, minHeight: 0, overflow: 'auto', containerType: 'size', containerName: 'card' }}
+        >
+          {children}
+        </div>
       </div>
       {/* Resize handle: bottom-right corner — soft light-gray arc hinting resize. */}
       <div
@@ -177,5 +251,35 @@ function defaultTitle(kind: LayoutItem['kind']): string {
       return '收件箱'
     case 'recent-files':
       return '最近文件'
+    case 'apps':
+      return '软件启动台'
+    case 'images':
+      return '图片'
+    case 'docs':
+      return '文件'
+    case 'folders':
+      return '文件夹'
+    case 'videos':
+      return '视频'
+    case 'clipboard':
+      return '剪贴板历史'
+    case 'sysmon':
+      return '系统监控'
+    case 'quote':
+      return '一言格言'
+    case 'weather':
+      return '天气'
+    case 'pomodoro':
+      return '番茄专注'
+    case 'countdown':
+      return '倒计时'
+    case 'sticky':
+      return '速记布告'
+    case 'album':
+      return '截图相册'
+    case 'digest':
+      return '信息聚合'
+    case 'flow':
+      return '任务流转看板'
   }
 }

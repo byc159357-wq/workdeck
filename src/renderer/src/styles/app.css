@@ -22,20 +22,64 @@
    still reserve dock space). "Workdeck" is rendered separately as a
    window-corner element so it can sit at the true window left edge. */
 
-/* App name — fixed to the window's top-left corner, escapes all grid
-   padding. Drag region so the window is still draggable from the name. */
-.app-corner-name {
+/* Active section name — fixed to the window's top-left corner, escapes all grid
+   padding and sits just above the dock. Shows each module's title so the in-page
+   <h1> can be dropped (larger content area). Drag region keeps the window draggable. */
+.section-corner {
   position: fixed;
-  top: 8px;
-  left: 18px; /* clear of macOS window corner radius */
+  top: calc(1.75rem + 0.5625rem); /* clear the 1.75rem titlebar, sit above the dock */
+  left: 30px;
   z-index: 100;
-  font-size: var(--fs-title); /* 20px — enlarged app name */
-  font-weight: 600;
-  color: var(--text-1);
-  letter-spacing: var(--tr-title);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.375rem;
   -webkit-app-region: drag;
   user-select: none;
   pointer-events: auto;
+}
+
+/* Brand sits above the section name, as a quiet eyebrow for the whole window. */
+.section-corner-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.5625rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  line-height: 1;
+  color: var(--text-2);
+  opacity: 0.9;
+}
+
+/* Bar + section name on one row beneath the brand. */
+.section-corner-row {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+/* Short vertical bar anchoring the section name — the same editorial marker the
+   page titles used to carry, so the corner reads like every section's header. */
+.section-corner-bar {
+  width: 4px;
+  height: 1.25rem;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    180deg,
+    var(--accent),
+    color-mix(in srgb, var(--accent) 30%, transparent)
+  );
+  flex-shrink: 0;
+}
+
+.section-corner-title {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  color: var(--text-1);
+  white-space: nowrap;
 }
 
 /* Hide the duplicate .app-title inside TitleBar (kept the rule for safety). */
@@ -131,16 +175,20 @@
    with the workspace row — height hugs its icon stack) ============ */
 .dock {
   position: fixed;
-  top: calc(1.75rem + 1.5rem);
-  left: 1.25rem;
+  /* Global navigation rail — its top STICKS to each page's content (just below
+     the heading). App.tsx measures the active page's heading subtitle and writes
+     its bottom (+ gap) to --dock-top-px; every module uses an identical heading,
+     so --dock-top-px is the same everywhere and the dock never jumps screens. */
+  top: var(--dock-top-px, calc(1.75rem + 1.5rem));
+  left: 1.75rem;
   width: var(--dock-w);
   /* Height hugs the icon stack instead of filling the whole window. */
   height: fit-content;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1rem;
-  padding: 1.25rem 0.25rem;
+  gap: 0.5rem;
+  padding: 1rem 0.35rem;
   background: var(--surface-0);
   border: 1px solid var(--border);
   border-radius: 1rem;
@@ -154,12 +202,15 @@
 }
 
 .dock-item {
-  width: 3.5rem;
-  height: 3.5rem;
+  width: 3.75rem;
+  min-height: 3.5rem;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  border-radius: 1rem;
+  gap: 0.2rem;
+  padding: 0.4rem 0.2rem;
+  border-radius: 0.9rem;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-2);
@@ -175,6 +226,16 @@
     color var(--dur-fast) var(--ease-out),
     transform var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.dock-item-label {
+  font-size: 0.66rem;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--text-3);
+  user-select: none;
+  white-space: nowrap;
+  transition: color var(--dur-fast) var(--ease-out);
 }
 
 /* Hovered / active items become solid frosted glass (dark theme) — a
@@ -201,6 +262,14 @@
     0 4px 14px rgba(0, 0, 0, 0.45);
 }
 
+.dock-item:hover .dock-item-label {
+  color: var(--text-1);
+}
+
+.dock-item.active .dock-item-label {
+  color: var(--text-1);
+}
+
 body[data-theme='light'] .dock-item:hover,
 body[data-theme='light'] .dock-item.active {
   /* Solid frosted glass block — clearly distinct from the white dock
@@ -213,6 +282,195 @@ body[data-theme='light'] .dock-item.active {
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
     inset 0 -1px 0 rgba(0, 0, 0, 0.04),
     0 4px 14px rgba(0, 0, 0, 0.14);
+}
+
+/* ============ Hermes Agent theme: white-glass Dock on the blue canvas ============ */
+body[data-theme='hermes'] .dock {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0.86));
+  border-color: rgba(255, 255, 255, 0.6);
+  box-shadow:
+    0 16px 38px rgba(8, 12, 90, 0.4),
+    inset 0 1px 0 #ffffff;
+}
+body[data-theme='hermes'] .dock-item {
+  color: #1a28f5;
+}
+body[data-theme='hermes'] .dock-item-label {
+  color: #6a6f88;
+}
+body[data-theme='hermes'] .dock-item:hover {
+  background: rgba(26, 40, 245, 0.08);
+  border-color: rgba(26, 40, 245, 0.35);
+  color: #1a28f5;
+}
+body[data-theme='hermes'] .dock-item:hover .dock-item-label {
+  color: #1a28f5;
+}
+body[data-theme='hermes'] .dock-item.active {
+  background: linear-gradient(150deg, #2c3dff 0%, #1420c6 100%);
+  border-color: #ffffff;
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(26, 40, 245, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+body[data-theme='hermes'] .dock-item.active .dock-item-label {
+  color: #ffffff;
+}
+body[data-theme='hermes'] .dock-item.active::after {
+  background: #1427e0;
+  box-shadow: 0 0 8px rgba(8, 12, 90, 0.45);
+}
+
+/* ============ Hermes Agent: text that sits DIRECTLY on the blue ground ============
+   Page-level titles and empty-states are not inside the white components, so they
+   must be white to hold against the vivid blue canvas. Card headings stay ink. */
+body[data-theme='hermes'] h1 {
+  color: #ffffff;
+}
+body[data-theme='hermes'] .empty-state {
+  color: #ffffff;
+}
+body[data-theme='hermes'] .empty-state .hint {
+  color: rgba(255, 255, 255, 0.72);
+}
+body[data-theme='hermes'] .empty-state svg {
+  color: rgba(255, 255, 255, 0.55);
+}
+body[data-theme='hermes'] .empty-state button,
+body[data-theme='hermes'] .empty-state .btn {
+  color: var(--blue-ink, #0b1030);
+}
+
+/* Hermes Agent: the window-corner label (WORKDECK + module name) sits on the
+   blue canvas, so its ink text is unreadable — force it white; the small
+   vertical bar indicator turns white too. */
+body[data-theme='hermes'] .section-corner-brand,
+body[data-theme='hermes'] .section-corner-title {
+  color: #ffffff;
+}
+body[data-theme='hermes'] .section-corner-bar {
+  background: linear-gradient(180deg, #ffffff, rgba(255, 255, 255, 0.35));
+}
+body[data-theme='hermes'] .section-corner-sub {
+  color: #e8ecff;
+}
+
+/* Hermes Agent: the three window controls (min/max/close) on the blue title
+   bar carry ink-coloured glyphs. Turn them white so they read on the blue.
+   Their hover tints (accent / danger) are more specific and still apply. */
+body[data-theme='hermes'] .titlebar-btn,
+body[data-theme='hermes'] .titlebar button {
+  color: #ffffff;
+}
+
+/* ===== Hermes Agent: canvas-level chrome in white =====
+   Page subtitles, the AI context strip, section headings, settings nav pills
+   and the project page header/tabs sit directly on the blue plane (outside
+   the white cards), so every ink glyph on them turns white. Text inside
+   white cards is untouched. */
+body[data-theme='hermes'] .workspace > .sub,
+body[data-theme='hermes'] .home-hero .sub,
+body[data-theme='hermes'] .ai-context,
+body[data-theme='hermes'] .ai-section-title,
+body[data-theme='hermes'] .ai-section-desc {
+  color: #e8ecff;
+}
+body[data-theme='hermes'] .ai-context svg {
+  color: #ffffff;
+}
+/* "当前上下文" chip: accent-on-accent vanishes on the blue canvas. */
+body[data-theme='hermes'] .ai-context-tag {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+/* Settings nav pills (外观 / 文件与监控 / …) live on the canvas. */
+body[data-theme='hermes'] .settings-nav-item,
+body[data-theme='hermes'] .settings-nav-item svg {
+  color: #dfe6ff;
+}
+body[data-theme='hermes'] .settings-nav-item:hover {
+  background: rgba(255, 255, 255, 0.10);
+  color: #ffffff;
+}
+body[data-theme='hermes'] .settings-nav-item.active {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+body[data-theme='hermes'] .settings-nav-item.active svg {
+  color: #ffffff;
+}
+/* Project page header row: 项目 switcher button, edit pencil, and the
+   canvas tab bar (概览/任务/文件/笔记/时间线). */
+body[data-theme='hermes'] .page-head .btn-secondary,
+body[data-theme='hermes'] .page-head .icon-btn {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+body[data-theme='hermes'] .page-head .btn-secondary:hover:not(:disabled),
+body[data-theme='hermes'] .page-head .icon-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.55);
+  color: #ffffff;
+}
+body[data-theme='hermes'] .workspace > .tabs {
+  border-bottom-color: rgba(255, 255, 255, 0.22);
+}
+body[data-theme='hermes'] .workspace > .tabs .tab {
+  color: #cdd6ff;
+}
+body[data-theme='hermes'] .workspace > .tabs .tab:hover,
+body[data-theme='hermes'] .workspace > .tabs .tab.active {
+  color: #ffffff;
+  border-bottom-color: #ffffff;
+}
+
+/* ===== Hermes Agent: unified flat slabs =====
+   Collapse every card / panel / widget to the same pure-white slab so the
+   theme reads as one flat plane sitting on the blue canvas: no lift shadow,
+   no glass sheen, one shared hairline border. Hover no longer raises the
+   surface — only the accent reacts. */
+body[data-theme='hermes'] :is(.lg-card, .data-card, .card, .widget, .widget-card, .panel, .settings-card, .box-item, .grid-item) {
+  background: #ffffff;
+  box-shadow: none;
+  border: 1px solid rgba(13, 17, 92, 0.10);
+}
+body[data-theme='hermes'] :is(.lg-card, .data-card, .card, .widget, .widget-card, .panel, .settings-card, .box-item, .grid-item):hover {
+  box-shadow: none;
+  transform: none;
+}
+body[data-theme='hermes'] :is(.btn, .btn-primary, .btn-secondary, .btn-ghost, input, select, textarea, .select-trigger) {
+  box-shadow: none;
+}
+
+/* ===== Hermes Agent: zero elevation =====
+   Kill every shadow on every element (and its pseudo-elements) so nothing
+   floats off the blue plane. Hover feedback stays as a flat tint/colour
+   change only; no projection, no lift. Dark / light themes are untouched. */
+body[data-theme='hermes'] *,
+body[data-theme='hermes'] *::before,
+body[data-theme='hermes'] *::after {
+  box-shadow: none !important;
+}
+
+/* Hermes Agent: small descriptor text sitting next to a page/module heading
+   ("自由布局", dir hints, etc.) lives on the blue canvas, so its ink grey is
+   unreadable there — force it white. Scoped to heading containers so the
+   same helper classes inside white cards stay dark. */
+body[data-theme='hermes'] :is(.section-title, .page-title, .view-title, .page-head, .view-head, .section-head)
+  :is(.footnote, .label, .sub, .hint, .caption, .meta, .dimmed, .file-meta) {
+  color: #e8ecff;
+}
+
+/* ============ Hermes Agent: flat white cards — no surface or edge gradients ============
+   The liquid-glass silver sheen ramp and the inset rim fades both read as
+   gradient noise on the flat blue canvas. Hermes cards are pure flat white
+   with only an outer shadow for lift. */
+body[data-theme='hermes'] .lg-card {
+  background: var(--surface-2);
+  box-shadow: var(--lg-shadow-idle);
+}
+body[data-theme='hermes'] .lg-card:hover {
+  background: var(--surface-2);
+  box-shadow: var(--lg-shadow-hover);
 }
 
 /* Active indicator bar (was ::before; kept out of the light layer). */
@@ -231,6 +489,24 @@ body[data-theme='light'] .dock-item.active {
 
 /* Cursor-follow light spot (uses --mx / --my as percentages, set by the
    global pointermove delegation in App.tsx). Soft circular silver glow. */
+.dock-group-cap {
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--text-3);
+  text-transform: uppercase;
+  user-select: none;
+  margin: 0.15rem 0 0.35rem;
+}
+
+.dock-divider {
+  width: 72%;
+  height: 1px;
+  margin: 0.35rem 0;
+  background: var(--border);
+  opacity: 0.8;
+}
+
 .dock-spacer {
   flex: 1;
 }
@@ -335,8 +611,9 @@ body[data-theme='light'] .dock-item.active {
 .workspace {
   grid-area: workspace;
   position: relative;
-  /* Breathing room: 24px sides/bottom, 24px top (tighter above the header). */
-  padding: 1.5rem 1.5rem 1.5rem 1.5rem;
+  /* Breathing room: keep top + left comfortable; shrink right & bottom so
+     content runs close to the window edge (no lingering transition band). */
+  padding: 1.5rem 1rem 0.9rem 1.5rem;
   overflow-y: auto;
   /* Cards must not be clipped when the window narrows — let the user
      scroll horizontally to reach them. */
@@ -362,6 +639,96 @@ body[data-theme='light'] .dock-item.active {
   margin-bottom: var(--space-6);
 }
 
+/* ---------- 设置页：顶部「二级菜单」分区布局 ---------- */
+.settings-layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.settings-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--font-ui);
+  font-size: var(--fs-body-sm);
+  letter-spacing: var(--tr-body);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.settings-nav-item svg {
+  color: var(--text-3);
+  transition: color var(--dur-fast) var(--ease-out);
+}
+.settings-nav-item:hover {
+  background: var(--hover-bg);
+  color: var(--text-1);
+}
+.settings-nav-item.active {
+  background: var(--accent-soft);
+  color: var(--text-1);
+  font-weight: 600;
+}
+.settings-nav-item.active svg {
+  color: var(--accent);
+}
+.settings-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* AI page page-title matches the section headings (--fs-title), while keeping
+   the exact same occupied height as the global --fs-display heading so the
+   command card below still lines up with the left Dock rail. */
+.ai-page-title {
+  font-size: var(--fs-title);
+  line-height: calc(var(--fs-display) * var(--lh-tight) / var(--fs-title));
+}
+
+/* ============ Home hero header ============ */
+/* Height matches every other module's heading (title + subtitle) so the global
+   Dock — which sticks to the subtitle's bottom — is at the same Y on all pages. */
+.home-hero-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* Short vertical bar anchoring the page title — a quiet editorial marker. */
+.home-title-bar {
+  width: 4px;
+  height: 1.4rem;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    180deg,
+    var(--accent),
+    color-mix(in srgb, var(--accent) 30%, transparent)
+  );
+  flex-shrink: 0;
+}
+
+/* Font-size etc. come from `.workspace h1`; keep its 0.25rem bottom margin so
+   the Home heading is pixel-identical in height to every other page's and their
+   content aligns with the dock that Home's position locks. */
+.home-title {
+  display: flex;
+  align-items: center;
+  font-size: var(--fs-display);
+  font-weight: 600;
+  letter-spacing: var(--tr-display);
+  line-height: var(--lh-tight);
+}
+
 /* ============ Cards ============ */
 .card {
   background: var(--surface-0);
@@ -376,7 +743,8 @@ body[data-theme='light'] .dock-item.active {
 }
 
 .card:hover {
-  box-shadow: var(--shadow-card-hover);
+  box-shadow: var(--shadow-card-hover), 0 0 0 1px var(--border-strong);
+  border-color: var(--border-strong);
 }
 
 .card h3 {
@@ -439,13 +807,6 @@ body[data-theme='light'] .dock-item.active {
 /* When the conditional render toggles off, fade out via the parent
    class instead of the missing-key remount. */
 .scroll-hint-fade { opacity: 0; pointer-events: none; }
-.scroll-hint:hover {
-  background: var(--surface-1);
-  transform: scale(1.06);
-}
-.scroll-hint:active {
-  transform: scale(0.95);
-}
 
 /* ============ Empty state ============ */
 .empty-state {
@@ -492,7 +853,20 @@ body[data-theme='light'] .dock-item.active {
   cursor: pointer;
   transition:
     background var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out);
+    transform var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+/* Machined top-light edge on surface controls (uiverse-style control craft,
+   kept monochrome). Inset highlights read as a bevel, not a color wash. */
+.btn:not(.btn-primary):not(.btn-danger):not(:disabled) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.btn:hover:not(.btn-primary):not(.btn-danger):not(:disabled) {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 4px 16px rgba(0, 0, 0, 0.16);
 }
 
 .btn:active {
@@ -508,13 +882,14 @@ body[data-theme='light'] .dock-item.active {
 .btn-primary {
   background: var(--accent);
   border-color: transparent;
-  color: #fff;
+  color: var(--accent-contrast);
   box-shadow: 0 1px 2px rgba(20, 22, 30, 0.1);
 }
 
 .btn-primary:hover:not(:disabled) {
   background: var(--accent-hover);
-  box-shadow: 0 2px 6px rgba(18, 20, 24, 0.22);
+  /* Quiet monochrome lift — no halo, no color. */
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
 }
 
 .btn-secondary {
@@ -524,6 +899,7 @@ body[data-theme='light'] .dock-item.active {
 
 .btn-secondary:hover:not(:disabled) {
   background: var(--hover-bg);
+  border-color: var(--border-strong);
 }
 
 .btn-danger {
@@ -534,6 +910,7 @@ body[data-theme='light'] .dock-item.active {
 
 .btn-danger:hover:not(:disabled) {
   background: var(--danger-soft);
+  border-color: var(--danger);
 }
 
 .btn-sm {
@@ -593,6 +970,11 @@ body[data-theme='light'] .dock-item.active {
   transform: scale(0.97);
 }
 
+.btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* Close button hover: rotate 90° + color lift */
 .close-rotate {
   transition: transform var(--dur-med) var(--ease-out), background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
@@ -634,12 +1016,35 @@ body[data-theme='light'] .dock-item.active {
   font-size: var(--fs-body);
   font-family: var(--font-ui);
   outline: none;
-  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
 }
 
-.input:focus {
+.input:hover {
+  border-color: var(--border-strong);
+}
+
+.input:focus,
+.input:focus-visible {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent-soft), 0 3px 12px var(--accent-soft);
+}
+
+.input:focus-visible {
+  outline: none;
+}
+
+/* Keyboard-only focus ring, shared across buttons/links/selects. */
+a:focus-visible,
+button:focus-visible,
+[role='button']:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[contenteditable]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* ============ File rows ============ */
@@ -768,12 +1173,21 @@ body[data-theme='light'] .dock-item.active {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-instant) var(--ease-out);
 }
 
 .mini-btn:hover {
   background: var(--hover-bg);
   color: var(--text-1);
+  border-color: var(--border-strong);
+}
+
+.mini-btn:active {
+  transform: scale(0.95);
 }
 
 .mini-btn.danger:hover {
@@ -814,6 +1228,60 @@ body[data-theme='light'] .dock-item.active {
 .badge-neutral {
   background: var(--hover-bg);
   color: var(--text-2);
+}
+
+/* ============ Chip (file-box category tabs) ============ */
+.chip {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-2);
+  border-radius: var(--radius-pill);
+  padding: 2px 10px;
+  font-size: var(--fs-micro);
+  cursor: pointer;
+  line-height: 1.5;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.chip:hover {
+  background: var(--hover-bg);
+  color: var(--text-1);
+}
+.chip-active {
+  background: var(--accent-soft);
+  border-color: var(--border-strong);
+  color: var(--text-1);
+}
+.chip-count {
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+/* Drag-to-folder drop targets (软件启动台 folder mode) */
+.chip-droptarget {
+  cursor: grab;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.chip-droptarget:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--accent);
+}
+.chip-lift {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  transform: translateY(-1px);
+  cursor: copy;
+}
+
+/* Folder tile hover lift + drop highlight (shown only on the hovered target —
+   a soft tinted backing with a thin accent ring, not a dashed outline, so a
+   drag never paints a noisy border across the whole grid). */
+.app-tile.folder-over {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 65%, transparent);
+  border-radius: var(--radius-md);
+  transform: scale(0.97);
 }
 
 .file-row.missing .file-name {
@@ -881,7 +1349,7 @@ body[data-theme='light'] .dock-item.active {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 100;
+  z-index: 1200;
   animation: fade-in var(--dur-med) var(--ease-out);
 }
 
@@ -920,6 +1388,24 @@ body[data-theme='light'] .dock-item.active {
   justify-content: flex-end;
   gap: 0.5rem;
   margin-top: var(--space-4);
+}
+
+.modal .folder-name-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.6rem 0.75rem;
+  font-size: var(--fs-body-sm);
+  color: var(--text-1);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  outline: none;
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.modal .folder-name-input:focus {
+  border-color: color-mix(in srgb, var(--accent, #6c8cff) 70%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #6c8cff) 18%, transparent);
 }
 
 /* ============ Toast ============ */
@@ -1010,6 +1496,134 @@ body[data-theme='light'] .dock-item.active {
   height: 1px;
   background: var(--border);
   margin: 0.25rem 0.5rem;
+}
+
+/* ============ Custom Select (replaces native <select>) ============
+   Closed control: hairline input-like trigger. Open list: floating glass
+   panel with a crisp scale-in (no cross-fade). Selected item = accent check. */
+.dd-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  height: 2.25rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text-1);
+  font-size: var(--fs-body-sm);
+  font-family: var(--font-ui);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+.dd-trigger:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--subtle-bg);
+}
+.dd-trigger:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.dd-trigger.dd-open {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.dd-trigger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.dd-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.dd-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  letter-spacing: var(--tr-body);
+}
+.dd-caret {
+  flex-shrink: 0;
+  color: var(--text-3);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.dd-caret-open {
+  transform: rotate(180deg);
+}
+
+.dd-menu {
+  position: fixed;
+  z-index: 1400;
+  padding: 0.25rem;
+  min-width: 8rem;
+  max-height: 300px;
+  overflow-y: auto;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  animation: dd-pop var(--dur-fast) var(--ease-out);
+}
+.dd-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--fs-body-sm);
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+.dd-item:hover:not(:disabled) {
+  background: var(--hover-bg);
+  color: var(--text-1);
+}
+.dd-item.dd-item-selected {
+  color: var(--text-1);
+  font-weight: 550;
+}
+.dd-item.dd-item-selected .dd-check {
+  color: var(--accent);
+}
+.dd-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.dd-check {
+  width: 1rem;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+.dd-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@keyframes dd-pop {
+  from {
+    transform: scale(0.97);
+  }
+  to {
+    transform: scale(1);
+  }
 }
 
 /* ============ Command Palette ============ */
@@ -1124,6 +1738,85 @@ body[data-theme='light'] .dock-item.active {
 @keyframes fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ============ Dashboard widgets ============ */
+.meter-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.4s var(--ease-out);
+}
+.app-tile {
+  transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+.app-tile:hover {
+  background: var(--surface-2);
+  transform: translateY(-1px);
+}
+.app-tile:active {
+  transform: scale(0.95);
+}
+/* folder face: subtle top highlight for a soft "glassy" iOS-like lift */
+.app-tile .folder-face {
+  transition: box-shadow var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+.app-tile:hover .folder-face {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-1) 10%, transparent),
+    0 4px 12px -2px rgba(0, 0, 0, 0.25);
+  transform: translateY(-1px);
+}
+.app-tile-add {
+  color: var(--text-3);
+}
+.app-tile-add:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+.ctx-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 170px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 4px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+}
+.ctx-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 7px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  font-size: var(--fs-body-sm);
+  color: var(--text-1);
+  white-space: nowrap;
+}
+.ctx-item:hover {
+  background: rgba(128, 128, 128, 0.12);
+}
+.ctx-item.danger {
+  color: var(--danger, #e5484d);
 }
 
 @keyframes pop-in {
@@ -1297,11 +1990,15 @@ body[data-theme='light'] .dock-item.active {
     var(--surface-1);
   -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
   backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate));
-  border: 1px solid var(--border-strong);
+  border: 1px solid transparent;
   border-radius: 1rem;
+  /* Soft graduated edge: instead of a hard 1px outline, a gentle luminance
+     ramp around the rim — bright sheen on top, quiet dark at the bottom,
+     softly fading at the sides. The card blends into the background instead
+     of being sharply clipped by a border line. */
   box-shadow:
-    var(--lg-inset-hi),
-    var(--lg-inset-lo),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 1px 0 0 rgba(255, 255, 255, 0.1),
     var(--lg-shadow-idle);
   transition:
     transform var(--dur-base) var(--lg-ease),
@@ -1337,18 +2034,17 @@ body[data-theme='light'] .lg-card {
 .lg-card:hover {
   /* No scale: in a tight 4px gutter layout, even 1.015 scale pushes the card
      into its neighbors and creates visual conflict. We rely on:
-       - inset-hi-hover (top light edge brightens)
+       - a brighter top sheen (soft graduated edge brightens)
        - stronger outer shadow (visually "lifted")
        - sheen sweep across the surface
      for the hover affordance — size stays unchanged so the card stays
      "polite" with its neighbors. */
-  border-color: var(--border-strong);
   background:
     linear-gradient(135deg, var(--lg-tint), transparent 55%),
     var(--surface-1);
   box-shadow:
-    var(--lg-inset-hi-hover),
-    var(--lg-inset-lo),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 1px 0 0 rgba(255, 255, 255, 0.14),
     var(--lg-shadow-hover);
 }
 
@@ -1369,4 +2065,851 @@ body[data-theme='light'] .lg-card {
   .lg-card {
     background: var(--surface-2);
   }
+}
+
+/* ============ Scenario completion banner (自动按场景补齐) ============ */
+.scenario-banner {
+  position: fixed;
+  top: calc(var(--titlebar-h, 1.75rem) + 0.75rem);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  max-width: min(680px, calc(100vw - 3rem));
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-strong);
+  background:
+    linear-gradient(150deg, rgba(255, 255, 255, 0.06) 0%, transparent 45%),
+    var(--surface-2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.scenario-banner-body {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex-wrap: nowrap;
+}
+
+.scenario-banner-text {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-body-sm);
+  color: var(--text-1);
+  line-height: 1.5;
+  overflow: hidden;
+}
+
+.scenario-banner-missing {
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-block;
+  max-width: 40%;
+  vertical-align: bottom;
+}
+
+@keyframes motion-banner-enter {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.motion-banner-enter {
+  animation: motion-banner-enter var(--dur-base) var(--ease-out) backwards;
+}
+
+@media (max-width: 640px) {
+  .scenario-banner-text {
+    font-size: var(--fs-caption);
+  }
+  .scenario-banner-body {
+    flex-wrap: wrap;
+  }
+}
+
+/* ============ Card responsive density (Container Queries) ============
+   Every dashboard card body is a `card` container. As a card is scaled
+   smaller, secondary text, badges and spacing collapse so it stays legible
+   down to the 2×2 minimum instead of clipping or overflowing. */
+@container card (max-width: 300px) {
+  .file-meta {
+    font-size: var(--fs-micro);
+    line-height: 1.35;
+  }
+  .badge {
+    font-size: var(--fs-micro);
+    padding-inline: 5px;
+  }
+  .chip {
+    font-size: var(--fs-micro);
+    padding: 2px 8px;
+  }
+}
+@container card (max-width: 250px) {
+  .card-head { margin-bottom: var(--space-1); }
+  .card-head h3 { font-size: var(--fs-body-sm); }
+  .file-row { padding: 3px 6px; }
+  .file-name { font-size: var(--fs-caption); }
+  .btn-sm { font-size: var(--fs-micro); }
+}
+@container card (max-width: 210px) {
+  .badge { display: none; }
+  .file-meta { font-size: var(--fs-micro); }
+}
+@container card (max-height: 190px) and (min-width: 211px) {
+  /* short but not tiny: tighten vertical rhythm */
+  .card-head { margin-bottom: var(--space-1); }
+  .file-row { gap: 4px; }
+}
+
+/* ============ Agent flow: Thinking trace & Approval card ============
+   Beautiful-UI-inspired agent affordances, rebuilt on the quiet chrome
+   tokens. The trace turns "parsing" into a legible pipeline; the approval
+   card makes human-in-the-loop confirmation feel like talking to an agent. */
+.think-panel {
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+}
+.think-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: var(--space-3);
+}
+.think-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.think-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 0;
+}
+.think-chip {
+  width: 56px;
+  flex-shrink: 0;
+  padding: 2px 0;
+  border-radius: var(--radius-pill);
+  text-align: center;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+  background: var(--surface-2);
+  transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+.think-chip.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.think-chip.done {
+  color: var(--text-2);
+  background: var(--surface-2);
+}
+.think-note {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+  transition: color var(--dur-fast) var(--ease-out);
+}
+.think-note.active {
+  color: var(--text-1);
+}
+.think-dot {
+  margin-left: auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-3);
+  flex-shrink: 0;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.think-dot.active {
+  background: var(--accent);
+  animation: thinkPulse 0.9s ease-in-out infinite;
+}
+.think-dot.done {
+  background: var(--success);
+}
+@keyframes thinkPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.75); }
+}
+
+.approval-ask {
+  display: flex;
+  gap: var(--space-3);
+  margin: var(--space-2) 0 var(--space-4);
+}
+.approval-avatar {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  border: 1px solid var(--border-strong);
+}
+.approval-bubble {
+  flex: 1;
+  min-width: 0;
+}
+.approval-ask-text {
+  font-size: var(--fs-body-sm);
+  font-weight: 600;
+  color: var(--text-1);
+  margin-bottom: 2px;
+}
+.approval-ask-ref {
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+  line-height: 1.6;
+}
+.approval-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+.approval-steps-cap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-2);
+  margin-bottom: 2px;
+}
+.approval-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-body-sm);
+  line-height: 1.5;
+}
+.approval-step-label {
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+.approval-step-value {
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ============ AI page (Operate mode) command-bar-first, quiet chrome) ============
+   One protagonist: the command bar. Everything below is a calm, scannable
+   panel cluster. No decorative bars, no staged gradients; single-accent
+   restraint in the black/silver liquid-metal world. */
+.ai-command {
+  /* The command bar is the page's one hero: a held, slightly-lifted surface
+     with a soft accent bloom in the corner. Everything below defers to it, so
+     a first-time visitor instantly knows "type here". */
+  padding: 1.75rem 2rem 2rem;
+  border-color: var(--border-strong);
+  background:
+    radial-gradient(130% 170% at 6% -18%, var(--accent-soft) 0%, transparent 44%),
+    var(--surface-2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 10px 34px rgba(10, 12, 16, 0.08);
+}
+.ai-command-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.ai-command-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-title);
+  font-weight: 600;
+  letter-spacing: var(--tr-title);
+}
+.ai-command-cap {
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+.ai-command-badge {
+  margin-left: auto;
+}
+
+/* The command input — a single strong unit, reads as the page's #1 action. */
+.ai-command-input {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0.95rem 0.7rem 0.95rem 1.25rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.055), transparent 55%),
+    var(--surface-2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: border-color var(--dur-fast) var(--ease-out),
+              box-shadow var(--dur-fast) var(--ease-out);
+}
+.ai-command-input:focus-within {
+  border-color: var(--accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 0 4px var(--accent-soft);
+}
+.ai-command-input > svg {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+.ai-command-input .palette-input {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.05rem;
+}
+
+/* Example chips act as gentle onboarding: pick one to see the flow. */
+.ai-examples {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: var(--space-4);
+}
+.ai-examples > .file-meta {
+  margin-right: 4px;
+}
+
+/* Current context: one lightweight strip under the command bar. */
+.ai-context {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+.ai-context-tag {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+  font-size: var(--fs-micro);
+  letter-spacing: 0.02em;
+}
+.ai-context-sep {
+  opacity: 0.4;
+}
+
+/* Section header: quiet title + one-line description, no decoration. */
+.ai-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin: var(--space-6) 0 var(--space-3);
+}
+.ai-section-title {
+  font-size: var(--fs-title);
+  font-weight: 600;
+  letter-spacing: var(--tr-title);
+  color: var(--text-1);
+}
+.ai-section-desc {
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+.ai-section-right {
+  margin-left: auto;
+}
+
+/* Two-column suggestion grid; stack on narrow windows. */
+.ai-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+  align-items: stretch;
+}
+.ai-grid-card {
+  margin: 0;
+  min-width: 0;
+}
+@media (max-width: 960px) {
+  .ai-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ============ Agent console (AI 助手 · 会话式 Agent) ============ */
+.ai-agent {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.ai-agent-shell {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+/* 左侧栏 */
+.ai-agent-side {
+  width: 236px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 12px 10px;
+  gap: 10px;
+  overflow-y: auto;
+}
+.ai-agent-side-head {
+  display: flex;
+  gap: 4px;
+  padding: 2px;
+  background: var(--surface-2);
+  border-radius: var(--radius-md);
+}
+.ai-tab {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  justify-content: center;
+  font-size: var(--fs-body-sm);
+  color: var(--text-2);
+  padding: 5px 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.ai-tab.active {
+  background: var(--surface-1);
+  color: var(--accent);
+  font-weight: 600;
+}
+.ai-new-session {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--fs-body-sm);
+  cursor: pointer;
+}
+.ai-new-session:hover {
+  background: var(--surface-2);
+}
+.ai-new-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.ai-side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ai-nav-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: var(--fs-body-sm);
+  color: var(--text-2);
+  cursor: default;
+}
+.ai-nav-row:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+.ai-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.ai-search-ico {
+  position: absolute;
+  left: 8px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+.ai-search .palette-input {
+  padding-left: 26px;
+  width: 100%;
+}
+.ai-side-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ai-side-group-title {
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--text-3);
+  padding: 2px 6px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ai-session-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 7px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--text-1);
+  font: inherit;
+}
+.ai-session-row:hover {
+  background: var(--surface-2);
+}
+.ai-session-row.active {
+  background: var(--surface-2);
+}
+.ai-session-row.active .ai-session-title {
+  color: var(--accent);
+  font-weight: 600;
+}
+.ai-session-ico {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+.ai-session-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.ai-session-title {
+  font-size: var(--fs-body-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ai-session-actions {
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+}
+.ai-session-row:hover .ai-session-actions {
+  opacity: 1;
+}
+.ai-sess-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.ai-sess-act:hover {
+  color: var(--text-1);
+  background: var(--surface-1);
+}
+.ai-sess-act.on {
+  color: var(--accent);
+}
+.ai-tools-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ai-tool-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: var(--fs-body-sm);
+  color: var(--text-1);
+  background: var(--surface-2);
+}
+/* 中间主区 */
+.ai-agent-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ai-thread {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.ai-thread-title {
+  padding: 12px 20px;
+  font-size: var(--fs-body-sm);
+  color: var(--text-1);
+  border-bottom: 1px solid var(--border);
+  font-weight: 500;
+}
+.ai-thread-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ai-msg {
+  display: flex;
+  gap: 10px;
+  max-width: 720px;
+}
+.ai-msg-user {
+  align-self: flex-end;
+  flex-direction: row-reverse;
+}
+.ai-msg-agent {
+  align-self: flex-start;
+}
+.ai-msg-tag {
+  flex-shrink: 0;
+  min-width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.ai-msg-user .ai-msg-tag {
+  background: var(--accent);
+  color: #fff;
+}
+.ai-msg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  background: var(--surface-2);
+  border-radius: 12px 12px 12px 12px;
+  padding: 10px 12px;
+  font-size: var(--fs-body-sm);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.ai-msg-user .ai-msg-body {
+  background: var(--accent);
+  color: #fff;
+  border-radius: 12px 2px 12px 12px;
+}
+.ai-run-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ai-run-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-body-sm);
+  color: var(--accent);
+  font-weight: 500;
+}
+.ai-run-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+.ai-run-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: var(--fs-body-sm);
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.ai-run-step .ai-msg-dot,
+.ai-run-dot {
+  width: 6px;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--text-3);
+  flex-shrink: 0;
+}
+.ai-run-step .ai-run-text {
+  color: var(--text-1);
+  white-space: pre-wrap;
+}
+/* 底部输入栏 */
+.ai-agent-inputbar {
+  border-top: 1px solid var(--border);
+  padding: 14px 48px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ai-agent-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 8px 6px 14px;
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+}
+.ai-input-plus {
+  color: var(--text-3);
+  display: inline-flex;
+}
+.ai-agent-input .palette-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  padding: 6px 0;
+}
+.ai-send,
+.ai-send-busy {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: none;
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.ai-send-busy {
+  background: transparent;
+  color: var(--accent);
+}
+.ai-inputbar-foot {
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ai-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-body-sm);
+  color: var(--text-2);
+}
+/* 空状态 */
+.ai-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  text-align: center;
+  padding: 40px 20px 28px;
+}
+.ai-brand {
+  font-size: 46px;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 1px;
+  font-family: var(--font-display, inherit);
+}
+.ai-brand-sub {
+  color: var(--text-3);
+  font-size: var(--fs-body-sm);
+  max-width: 420px;
+  line-height: 1.6;
+}
+.ai-empty-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+  font: inherit;
+  font-size: var(--fs-body-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ai-empty-cta:hover {
+  opacity: 0.9;
+}
+.ai-sample-box {
+  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+  max-width: 440px;
+}
+.ai-sample-cap {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-bottom: 2px;
+}
+.ai-sample-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--fs-body-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+}
+.ai-sample-card:hover {
+  background: var(--surface-2);
+  border-color: var(--accent);
+}
+.ai-sample-card .ai-sample-arrow {
+  color: var(--text-3);
+  flex-shrink: 0;
+  transition: color 0.14s ease, transform 0.14s ease;
+}
+.ai-sample-card:hover .ai-sample-arrow {
+  color: var(--accent);
+  transform: translateX(2px);
 }

@@ -9,13 +9,15 @@ export interface SettingsMap {
   'app.accentColor': string
   'app.theme': 'dark' | 'light'
   'app.wallpaper': Wallpaper
+  'app.openAtLogin': boolean
 }
 
 const DEFAULTS: SettingsMap = {
   'ui.density': 'default',
   'app.accentColor': '#7C6FF0',
   'app.theme': 'dark',
-  'app.wallpaper': 'none'
+  'app.wallpaper': 'none',
+  'app.openAtLogin': false
 }
 
 export class SettingsService {
@@ -47,7 +49,8 @@ export class SettingsService {
       'ui.density': this.get('ui.density'),
       'app.accentColor': this.get('app.accentColor'),
       'app.theme': this.get('app.theme'),
-      'app.wallpaper': this.get('app.wallpaper')
+      'app.wallpaper': this.get('app.wallpaper'),
+      'app.openAtLogin': this.get('app.openAtLogin')
     }
   }
 }

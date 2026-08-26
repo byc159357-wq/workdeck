@@ -32,10 +32,13 @@
     "vitest": "^3.2.7"
   },
   "dependencies": {
+    "@heroui/react": "^3.2.4",
+    "@heroui/styles": "^3.2.4",
     "@phosphor-icons/react": "^2.1.10",
     "@types/better-sqlite3": "^9.6.0",
     "better-sqlite3": "^13.0.3",
     "electron-updater": "^6.8.9",
+    "imapflow": "^1.7.6",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "zustand": "^5.0.15"

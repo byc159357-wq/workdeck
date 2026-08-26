@@ -1,4 +1,6 @@
-import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { CaretDown, Check } from '@phosphor-icons/react'
 import { useAppStore, type ContextMenuItem } from '../store'
 
 /* ---------- Button (thin wrapper, styles from app.css) ---------- */
@@ -83,8 +85,11 @@ export function ConfirmModal({
           <Button
             variant={danger ? 'danger' : 'primary'}
             onClick={() => {
-              onConfirm()
-              onClose()
+              try {
+                onConfirm()
+              } finally {
+                onClose()
+              }
             }}
           >
             {confirmLabel}
@@ -137,6 +142,133 @@ export function EmptyState({
       {hint && <div className="hint">{hint}</div>}
       {action && <div style={{ marginTop: '0.5rem' }}>{action}</div>}
     </div>
+  )
+}
+
+/* ---------- Select (stylized dropdown, replaces native <select>) ----------
+   Closed control renders as a hairline control; the list opens as a floating
+   glass panel. Selected item is marked with a leading accent check. */
+export interface SelectOption {
+  label: string
+  value: string
+  disabled?: boolean
+}
+
+export function Select({
+  value,
+  onChange,
+  options,
+  placeholder = '请选择',
+  disabled,
+  style,
+  className
+}: {
+  value: string
+  onChange: (value: string) => void
+  options: SelectOption[]
+  placeholder?: string
+  disabled?: boolean
+  style?: CSSProperties
+  className?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState<{ left: number; top: number; width: number; opensUp: boolean } | null>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const selected = options.find((o) => o.value === value)
+
+  // The panel is portaled to <body> (see below) because the trigger often sits
+  // inside a backdrop-filter/transform container — which would otherwise hijack
+  // position:fixed. Coords are viewport-relative, measured fresh on open and
+  // on scroll/resize so the menu stays glued to the trigger.
+  const computePos = () => {
+    const el = triggerRef.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const menuHeight = Math.min(options.length * 32 + 12, 300)
+    const spaceBelow = window.innerHeight - 12 - (r.bottom + 6)
+    const opensUp = spaceBelow < Math.min(menuHeight, 220)
+    const top = opensUp ? Math.max(12, r.top - 6 - menuHeight) : r.bottom + 6
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - 8 - 220))
+    const width = Math.max(148, r.width)
+    setPos({ left, top, width, opensUp })
+  }
+
+  const openPanel = () => {
+    computePos()
+    setOpen(true)
+  }
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => {
+      if (triggerRef.current?.contains(e.target as Node)) return
+      if (panelRef.current?.contains(e.target as Node)) return
+      setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    const onScroll = () => computePos()
+    const onResize = () => computePos()
+    window.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [open, options.length])
+
+  return (
+    <>
+      <button
+        type="button"
+        ref={triggerRef}
+        className={`dd-trigger ${open ? 'dd-open' : ''} ${className ?? ''}`}
+        style={style}
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => (open ? setOpen(false) : openPanel())}
+      >
+        <span className="dd-value">{selected ? selected.label : placeholder}</span>
+        <CaretDown size={14} weight="bold" className={`dd-caret ${open ? 'dd-caret-open' : ''}`} />
+      </button>
+
+      {open &&
+        pos &&
+        createPortal(
+          <div
+            ref={panelRef}
+            className="dd-menu"
+            role="listbox"
+            style={{ left: pos.left, top: pos.top, minWidth: pos.width, transformOrigin: pos.opensUp ? 'bottom left' : 'top left' }}
+          >
+            {options.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                role="option"
+                aria-selected={o.value === value}
+                className={`dd-item ${o.value === value ? 'dd-item-selected' : ''}`}
+                disabled={o.disabled}
+                onClick={() => {
+                  onChange(o.value)
+                  setOpen(false)
+                }}
+              >
+                <span className="dd-check">{o.value === value ? <Check size={13} weight="bold" /> : null}</span>
+                <span className="dd-label">{o.label}</span>
+              </button>
+            ))}
+          </div>,
+          document.body
+        )}
+    </>
   )
 }
 

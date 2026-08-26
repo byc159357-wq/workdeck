@@ -31,10 +31,17 @@ export class AuditLogService {
 export class WatchedFolderService {
   constructor(private db: Db) {}
 
-  list(): Array<{ id: string; path: string; kind: string; enabled: number }> {
-    return this.db
+  list() {
+    const rows = this.db
       .prepare(`SELECT * FROM watched_folders WHERE enabled = 1 ORDER BY created_at`)
-      .all() as Array<{ id: string; path: string; kind: string; enabled: number }>
+      .all() as Array<{ id: string; path: string; kind: string; enabled: number; display_name: string | null }>
+    return rows.map((r) => ({
+      id: r.id,
+      path: r.path,
+      kind: r.kind,
+      enabled: r.enabled,
+      ...(r.display_name ? { displayName: r.display_name } : {})
+    }))
   }
 
   add(path: string, kind: 'desktop' | 'downloads' | 'screenshots' | 'custom'): void {
@@ -47,6 +54,13 @@ export class WatchedFolderService {
 
   remove(id: string): void {
     this.db.prepare(`DELETE FROM watched_folders WHERE id = ?`).run(id)
+  }
+
+  updateName(id: string, displayName: string): void {
+    const value = displayName.trim()
+    this.db
+      .prepare(`UPDATE watched_folders SET display_name = ? WHERE id = ?`)
+      .run(value ? value : null, id)
   }
 }
 

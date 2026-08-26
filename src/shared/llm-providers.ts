@@ -37,6 +37,18 @@ export const LLM_PROVIDERS: LlmProvider[] = [
     note: '智谱开放平台，响应稳定，国内访问快'
   },
   {
+    id: 'hermes',
+    label: 'Hermes（OpenRouter）',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    models: [
+      'nousresearch/hermes-3-llama-3.1-405b',
+      'nousresearch/hermes-3-llama-3.1-70b',
+      'nousresearch/hermes-3-llama-3.1-8b'
+    ],
+    requiresApiKey: true,
+    note: 'Nous Research Hermes 3，经 OpenRouter 路由，需含 OpenRouter 的 API Key'
+  },
+  {
     id: 'deepseek',
     label: 'DeepSeek',
     baseUrl: 'https://api.deepseek.com/v1',

@@ -186,6 +186,48 @@ const MIGRATIONS: Migration[] = [
         CREATE INDEX IF NOT EXISTS idx_events_project ON calendar_events(project_id);
       `)
     }
+  },
+  {
+    version: 7,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS open_log (
+          id         INTEGER PRIMARY KEY AUTOINCREMENT,
+          opened_at  TEXT NOT NULL DEFAULT (datetime('now')),
+          kind       TEXT NOT NULL
+                     CHECK (kind IN ('apps','images','docs','folders','videos','file')),
+          name       TEXT NOT NULL,
+          path       TEXT NOT NULL,
+          source     TEXT NOT NULL DEFAULT 'box'
+                     CHECK (source IN ('box','library','project','search'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_open_log_opened_at ON open_log(opened_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_open_log_identity ON open_log(kind, name);
+      `)
+    }
+  },
+  {
+    version: 8,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS scenario_presets (
+          id          TEXT PRIMARY KEY,
+          name        TEXT NOT NULL,
+          description TEXT DEFAULT '',
+          items_json  TEXT DEFAULT '[]',
+          auto        INTEGER DEFAULT 0,
+          created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_scenario_updated ON scenario_presets(updated_at DESC);
+      `)
+    }
+  },
+  {
+    version: 9,
+    up: (db) => {
+      db.exec(`ALTER TABLE watched_folders ADD COLUMN display_name TEXT DEFAULT NULL`)
+    }
   }
 ]
 

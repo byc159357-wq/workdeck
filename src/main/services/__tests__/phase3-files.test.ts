@@ -257,4 +257,17 @@ describe('WatchedFolderService', () => {
     const s = new WatchedFolderService(db)
     expect(() => s.add(join(dir, 'ghost'), 'custom')).toThrow('目录不存在')
   })
+
+  it('sets and clears a display name, surviving a fresh service instance', () => {
+    const s = new WatchedFolderService(db)
+    s.add(dir, 'custom')
+    const id = s.list()[0].id
+    s.updateName(id, '设计素材')
+    expect(s.list()[0].displayName).toBe('设计素材')
+    // persists via DB, not in-memory
+    const again = new WatchedFolderService(db)
+    expect(again.list()[0].displayName).toBe('设计素材')
+    again.updateName(id, '')
+    expect(again.list()[0].displayName).toBeUndefined()
+  })
 })

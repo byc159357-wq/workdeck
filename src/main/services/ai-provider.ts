@@ -20,6 +20,7 @@ const SYSTEM_PROMPT = `你是 Workdeck（Windows 本地优先个人工作台）�
 - move_file: 把文件归入项目（params: fileName, projectName）
 - summarize: 总结项目或当前上下文（params: target 可选项目名）
 - search: 本地搜索（params: query 搜索词）
+- open_scenario: 用一句话开启一个已保存的工作场景，一键打开整套软件/文件（params: scenario 场景名，如“海报设计”）
 
 日期规则：今天/今天=今天，明天=明天，后天=后天，周X=本周内最近的那个 X（周一为起始，若今天就是周X则顺延到下周），YYYY-MM-DD 原样输出。日期一律输出 YYYY-MM-DD 格式。
 
@@ -121,7 +122,8 @@ export class OpenAiCompatClient {
       'create_note',
       'move_file',
       'summarize',
-      'search'
+      'search',
+      'open_scenario'
     ]
     const action = validActions.includes(parsed.action) ? parsed.action : 'search'
     return {

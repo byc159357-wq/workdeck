@@ -1,5 +1,7 @@
 import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron'
+import path from 'node:path'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { totalmem, freemem, networkInterfaces } from 'node:os'
 import type { Db } from '../services/db'
 import { ProjectService, type ProjectPatch } from '../services/project.service'
 import { FileReferenceService } from '../services/file-reference.service'
@@ -12,12 +14,17 @@ import { generateIcs, parseIcs } from '../services/ics'
 import { parseIntent } from '../services/ai.service'
 import { AiConfigService, type AiProviderKind } from '../services/ai-config.service'
 import { OpenAiCompatClient } from '../services/ai-provider'
+import { AgentService } from '../services/agent.service'
+import { LlmAgent, type AgentAdapter } from '../services/agent-adapter'
+import { PrepareService } from '../services/prepare.service'
+import { HabitService } from '../services/habit.service'
+import { ScenarioService, SCENE_NAMER_SYSTEM, parseNamerReply } from '../services/scenario.service'
+import type { PreparedItem, SceneItem, EmailSaveInput } from '../../shared/types'
 import { HomeLayoutService } from '../services/home-layout.service'
-import { buildLocalSummary, buildPromptContext, type ProjectContextInput } from '../services/ai-summary'
+import { buildPromptContext, type ProjectContextInput } from '../services/ai-summary'
 import {
   buildChatSystem,
   buildChatMessages,
-  LLM_REQUIRED_HINT,
   type ChatMsg
 } from '../services/ai-chat'
 
@@ -28,8 +35,9 @@ interface AiConfigSaveInput {
   apiKey?: string | null
 }
 import { FileIndexService } from '../services/file-index.service'
-import { LibraryService, type LibraryQuery } from '../services/library.service'
+import { LibraryService, type LibraryQuery, type RecommendQuery } from '../services/library.service'
 import { InboxService } from '../services/inbox.service'
+import { EmailService } from '../services/email.service'
 import {
   AuditLogService,
   FsMutationService,
@@ -38,6 +46,16 @@ import {
 import { getThumbnailDataUrl } from '../services/thumbnails'
 import { UpdateService, type UpdateStatus } from '../services/update.service'
 import { IPC, EVENTS } from './channels'
+import { BoxesService } from '../services/boxes.service'
+import type { BoxKind } from '../../shared/types'
+import { OpenLogService, type OpenLogKind } from '../services/open-log.service'
+import { WeatherService } from '../services/weather.service'
+import { ClipboardService } from '../services/clipboard.service'
+import { BackupService } from '../services/backup.service'
+import {
+  HermesAcpService
+} from '../services/hermes-acp.service'
+import type { HermesStreamEvent } from '../../shared/types'
 
 export interface IpcServices {
   indexer: FileIndexService
@@ -64,6 +82,7 @@ export function registerIpc(
   const indexer = new FileIndexService(db)
   const library = new LibraryService(db)
   const inbox = new InboxService(db)
+  const email = new EmailService(db)
   const audit = new AuditLogService(db)
   const tasks = new TaskService(db)
   const notes = new NoteService(db, audit)
@@ -72,11 +91,64 @@ export function registerIpc(
   const updater = new UpdateService(opts.getWindow)
   updater.init()
   const aiConfig = new AiConfigService(db)
+  const getLlmAgent = (): AgentAdapter | null => {
+    const client = aiConfig.buildClient()
+    if (!client) return null
+    return new LlmAgent(client, aiConfig.getConfig(false).provider)
+  }
+  const agent = new AgentService(getLlmAgent)
+  const prepare = new PrepareService(db, getLlmAgent)
+  const habit = new HabitService(db)
+  const scenario = new ScenarioService(
+    db,
+    (p) => shell.openPath(p),
+    async (groups) => {
+      let llm: AgentAdapter | null = null
+      try {
+        llm = getLlmAgent()
+      } catch {
+        return null
+      }
+      if (!llm) return null
+      try {
+        const reply = await llm.chat([
+          { role: 'system', content: SCENE_NAMER_SYSTEM },
+          { role: 'user', content: JSON.stringify(groups) }
+        ])
+        return parseNamerReply(reply, groups)
+      } catch {
+        return null
+      }
+    }
+  )
   const homeLayout = new HomeLayoutService(db)
   const watchedFolders = new WatchedFolderService(db)
   const fsMutation = new FsMutationService(db, audit)
 
+  const boxes = new BoxesService(db)
+  const openLog = new OpenLogService(db)
+  const weather = new WeatherService()
+  const backup = new BackupService(db, path.join(app.getPath('userData'), 'workdeck-backups'))
+  const clipboardSvc = new ClipboardService((entry) => {
+    const w = opts.getWindow()
+    if (w && !w.isDestroyed()) w.webContents.send(EVENTS.CLIPBOARD_CHANGED, entry)
+  }).start()
+
   const notifyFilesChanged = () => opts.getWindow()?.webContents.send(EVENTS.FILE_CHANGED)
+
+  const hermes = new HermesAcpService((ev: HermesStreamEvent) => {
+    const w = opts.getWindow()
+    if (w && !w.isDestroyed()) w.webContents.send(EVENTS.HERMES_EVENT, ev)
+  })
+
+  // ---------- Hermes (local agent) ----------
+  ipcMain.handle(IPC.HERMES_CHECK, () => hermes.check())
+  ipcMain.handle(
+    IPC.HERMES_SEND,
+    (_e, payload: { text: string; cwd?: string; reset?: boolean }) =>
+      hermes.send(payload.text, { cwd: payload.cwd, reset: payload.reset })
+  )
+  ipcMain.handle(IPC.HERMES_STOP, () => hermes.stop())
 
   // ---------- Projects ----------
   ipcMain.handle(IPC.PROJECT_LIST, () => projects.list())
@@ -128,7 +200,17 @@ export function registerIpc(
     if (result.canceled || result.filePaths.length === 0) return null
     return files.addReference(payload.projectId, result.filePaths[0])
   })
-  ipcMain.handle(IPC.FILE_OPEN, (_e, payload: { fileId: string }) => files.open(payload.fileId))
+  ipcMain.handle(IPC.FILE_OPEN, async (_e, payload: { fileId: string }) => {
+    await files.open(payload.fileId)
+    const f = files.get(payload.fileId)
+    if (f) {
+      try {
+        openLog.record({ kind: 'file', name: f.name, path: f.path, source: 'library' })
+      } catch (err) {
+        console.error('[open_log] record file open failed:', String(err))
+      }
+    }
+  })
   ipcMain.handle(IPC.FILE_OPEN_PATH, (_e, payload: { path: string }) =>
     shell.openPath(payload.path)
   )
@@ -157,6 +239,8 @@ export function registerIpc(
   // ---------- Library ----------
   ipcMain.handle(IPC.LIBRARY_LIST, (_e, q: LibraryQuery) => library.list(q))
   ipcMain.handle(IPC.LIBRARY_COUNT, () => library.count())
+  ipcMain.handle(IPC.LIBRARY_TAGS, () => library.tags())
+  ipcMain.handle(IPC.LIBRARY_RECOMMEND, (_e, q: RecommendQuery) => library.recommend(q))
 
   // ---------- Tasks ----------
   ipcMain.handle(IPC.TASK_LIST_BY_PROJECT, (_e, payload: { projectId: string }) =>
@@ -277,18 +361,9 @@ export function registerIpc(
     aiConfig.save(payload)
     return aiConfig.getConfig(false)
   })
-  ipcMain.handle(IPC.AI_QUERY, async (_e, payload: { text: string }) => {
-    const client = aiConfig.buildClient()
-    if (client) {
-      try {
-        const intent = await client.parseIntent(payload.text)
-        return { intent, source: 'llm' as const }
-      } catch (err) {
-        console.error('[ai] LLM parse failed, falling back to rules:', String(err))
-      }
-    }
-    return { intent: parseIntent(payload.text).intent, source: 'rules' as const }
-  })
+  ipcMain.handle(IPC.AI_QUERY, (_e, payload: { text: string }) =>
+    agent.parseIntent(payload.text)
+  )
   ipcMain.handle(IPC.AI_TEST, async (_e, payload: { config: AiConfigSaveInput }) => {
     const cfg = payload.config
     const incoming = (cfg.apiKey ?? '').trim()
@@ -349,16 +424,18 @@ export function registerIpc(
   ipcMain.handle(IPC.AI_SUMMARIZE, async (_e, payload: { projectId: string }) => {
     const ctx = buildProjectContextInput(payload.projectId)
     if (!ctx) return { text: '项目不存在', source: 'rules' as const }
-    const client = aiConfig.buildClient()
-    if (client) {
-      try {
-        const text = await client.summarize(buildPromptContext(ctx))
-        return { text, source: 'llm' as const }
-      } catch (err) {
-        console.error('[ai] LLM summarize failed, falling back:', String(err))
-      }
+    return agent.summarize(ctx)
+  })
+  ipcMain.handle(IPC.AI_PREPARE, async () => prepare.prepare())
+  ipcMain.handle(IPC.AI_HABIT, () => habit.suggest())
+  ipcMain.handle(IPC.AI_PREPARE_OPEN, async (_e, item: PreparedItem) => {
+    try {
+      openLog.record({ kind: item.kind as OpenLogKind, name: item.name, path: item.path, source: 'box' })
+    } catch (err) {
+      console.error('[open_log] record prepare open failed:', String(err))
     }
-    return { text: buildLocalSummary(ctx), source: 'rules' as const }
+    const err = await shell.openPath(item.path)
+    return err
   })
   ipcMain.handle(
     IPC.AI_CHAT,
@@ -371,10 +448,6 @@ export function registerIpc(
         noteId?: string | null
       }
     ) => {
-      const client = aiConfig.buildClient()
-      if (!client) {
-        return { text: LLM_REQUIRED_HINT, source: 'rules' as const }
-      }
       const projectCtx = payload.projectId ? buildProjectContextInput(payload.projectId) : null
       let noteTitle: string | null = null
       if (payload.noteId) {
@@ -384,22 +457,36 @@ export function registerIpc(
           noteTitle = null
         }
       }
-      try {
-        const system = buildChatSystem(
-          projectCtx ? buildPromptContext(projectCtx) : null,
-          noteTitle
-        )
-        const reply = await client.chatRaw(buildChatMessages(system, payload.messages, payload.text), 0.5)
-        return { text: reply.trim(), source: 'llm' as const }
-      } catch (err) {
-        console.error('[ai] chat failed:', String(err))
-        return {
-          text: `对话请求失败：${String(err)}（请检查 设置 → AI 智能解析 的连接配置）`,
-          source: 'rules' as const
-        }
-      }
+      const system = buildChatSystem(
+        projectCtx ? buildPromptContext(projectCtx) : null,
+        noteTitle
+      )
+      return agent.chat(buildChatMessages(system, payload.messages, payload.text), 0.5)
     }
   )
+
+  // ---------- Scenario presets (场景预设) ----------
+  ipcMain.handle(IPC.SCENARIO_LIST, () => scenario.list())
+  ipcMain.handle(
+    IPC.SCENARIO_CREATE,
+    (_e, input: { name: string; description?: string; items: SceneItem[] }) =>
+      scenario.create(input)
+  )
+  ipcMain.handle(
+    IPC.SCENARIO_UPDATE,
+    (
+      _e,
+      payload: { id: string; patch: { name?: string; description?: string; items?: SceneItem[] } }
+    ) => scenario.update(payload.id, payload.patch)
+  )
+  ipcMain.handle(IPC.SCENARIO_REMOVE, (_e, payload: { id: string }) => scenario.remove(payload.id))
+  ipcMain.handle(IPC.SCENARIO_RENAME_AI, (_e, payload: { id: string }) => scenario.renameWithAi(payload.id))
+  ipcMain.handle(IPC.SCENARIO_LEARN, () => scenario.learn())
+  ipcMain.handle(IPC.SCENARIO_APPLY, (_e, payload: { id: string }) => scenario.apply(payload.id))
+  ipcMain.handle(IPC.SCENARIO_APPLY_ITEMS, (_e, payload: { items: SceneItem[] }) =>
+    scenario.applyItems(payload.items)
+  )
+  ipcMain.handle(IPC.SCENARIO_COMPLETE, (_e, payload: { path: string }) => scenario.complete(payload.path))
 
   // ---------- Inbox ----------
   ipcMain.handle(IPC.INBOX_LIST, () => inbox.list())
@@ -409,13 +496,37 @@ export function registerIpc(
   )
   ipcMain.handle(IPC.INBOX_MARK_ALL, () => inbox.markAllHandled())
 
+  // ---------- Email (personal mailbox via IMAP) ----------
+  ipcMain.handle(IPC.EMAIL_INFO, () => email.getInfo())
+  ipcMain.handle(IPC.EMAIL_LIST, () => email.getAccounts())
+  ipcMain.handle(IPC.EMAIL_ACTIVE_ID, () => email.activeId())
+  ipcMain.handle(IPC.EMAIL_SAVE, (_e, input: EmailSaveInput) => email.save(input))
+  ipcMain.handle(IPC.EMAIL_SELECT, (_e, id: string) => email.select(id))
+  ipcMain.handle(IPC.EMAIL_REMOVE, (_e, id: string) => email.remove(id))
+  ipcMain.handle(IPC.EMAIL_CLEAR, () => email.clear())
+  ipcMain.handle(IPC.EMAIL_TEST, (_e, input: EmailSaveInput) => email.test(input))
+  ipcMain.handle(IPC.EMAIL_INBOX, () => email.inbox())
+  ipcMain.handle(IPC.EMAIL_GET, (_e, uid: number) => email.getMessage(uid))
+
   // ---------- Watched folders ----------
   ipcMain.handle(IPC.WATCHED_LIST, () => watchedFolders.list())
-  ipcMain.handle(IPC.WATCHED_ADD, (_e, payload: { path: string; kind: string }) =>
+  ipcMain.handle(IPC.WATCHED_ADD, async (_e, payload: { path: string; kind: string }) => {
     watchedFolders.add(payload.path, payload.kind as never)
-  )
+    // User-chosen folders get an immediate full scan so coded refs show up.
+    if (payload.kind === 'custom') {
+      try {
+        await indexer.scanFolder(payload.path, 'initial')
+        notifyFilesChanged()
+      } catch {
+        // scan error is surfaced via the per-folder rescan button
+      }
+    }
+  })
   ipcMain.handle(IPC.WATCHED_REMOVE, (_e, payload: { id: string }) =>
     watchedFolders.remove(payload.id)
+  )
+  ipcMain.handle(IPC.WATCHED_UPDATE, (_e, payload: { id: string; patch: { displayName?: string } }) =>
+    watchedFolders.updateName(payload.id, payload.patch.displayName ?? '')
   )
   ipcMain.handle(IPC.WATCHED_SCAN, async (_e, payload: { folder: string }) => {
     const stats = await indexer.scanFolder(payload.folder, 'rescan')
@@ -430,9 +541,13 @@ export function registerIpc(
 
   // ---------- Settings ----------
   ipcMain.handle(IPC.SETTINGS_GET, (_e, key: keyof SettingsMap) => settings.get(key))
-  ipcMain.handle(IPC.SETTINGS_SET, (_e, payload: { key: keyof SettingsMap; value: unknown }) =>
+  ipcMain.handle(IPC.SETTINGS_SET, (_e, payload: { key: keyof SettingsMap; value: unknown }) => {
     settings.set(payload.key, payload.value as never)
-  )
+    // Apply 开机自启 immediately at the OS level, not just in the DB.
+    if (payload.key === 'app.openAtLogin') {
+      app.setLoginItemSettings({ openAtLogin: Boolean(payload.value) })
+    }
+  })
   ipcMain.handle(IPC.SETTINGS_GET_ALL, () => settings.getAll())
 
   // ---------- Window ----------
@@ -448,13 +563,12 @@ export function registerIpc(
         else w.setFullScreen(false)
         return false
       }
-      // Maximize: fullscreen is the reliable path on macOS frameless;
-      // fall back to maximized bounds if fullscreen fails.
-      try {
-        w.setFullScreen(true)
-      } catch {
-        w.maximize()
-      }
+      // Maximize. We use plain OS maximize (not fullscreen) on this frameless
+      // window so the native `-webkit-app-region: drag` title bar keeps its
+      // "drag a maximized window down → it restores and follows the cursor"
+      // behavior, exactly like a native Windows title bar. (Chrome/flash
+      // previously used setFullScreen, which defeats that gesture.)
+      w.maximize()
       return true
     } catch (err) {
       console.error('[WINDOW_MAXIMIZE]', err)
@@ -492,5 +606,96 @@ export function registerIpc(
     homeLayout.save(payload)
   })
 
+  // ---------- Five auto-syncing boxes (软件/图片/文件/文件夹/视频) ----------
+  ipcMain.handle(IPC.BOXES_LIST, (_e, payload: { kind: BoxKind }) => boxes.list(payload.kind))
+  ipcMain.handle(
+    IPC.BOXES_LAUNCH,
+    async (_e, payload: { path: string; kind?: BoxKind; name?: string }) => {
+      const result = await boxes.launch(payload.path)
+      if (result.ok) {
+        try {
+          openLog.record({
+            kind: payload.kind ?? 'docs',
+            name: payload.name || path.basename(payload.path),
+            path: payload.path,
+            source: 'box'
+          })
+        } catch (err) {
+          console.error('[open_log] record box open failed:', String(err))
+        }
+      }
+      return result
+    }
+  )
+  ipcMain.handle(IPC.BOXES_ADD_PATHS, (_e, payload: { paths: string[]; kind: BoxKind }) => {
+    boxes.addPaths(payload.paths, payload.kind)
+    return { ok: true }
+  })
+  ipcMain.handle(IPC.BOXES_REMOVE, (_e, payload: { id: string }) => boxes.remove(payload.id))
+  ipcMain.handle(IPC.BOXES_CREATE_FOLDER, () => boxes.createFolder())
+  ipcMain.handle(IPC.BOXES_SHOW_IN_FOLDER, (_e, payload: { path: string }) => boxes.showInFolder(payload.path))
+  ipcMain.handle(IPC.BOXES_TRASH, (_e, payload: { path: string }) => boxes.trash(payload.path))
+  ipcMain.handle(IPC.BOXES_PICK_ADD, async (_e, payload: { kind: BoxKind }) => {
+    const win = opts.getWindow()
+    if (!win) return null
+    const result = await dialog.showOpenDialog(win, {
+      title: '固定到空间：选择文件、软件或文件夹',
+      properties: ['openFile', 'openDirectory', 'multiSelections']
+    })
+    if (result.canceled || result.filePaths.length === 0) return null
+    boxes.addPaths(result.filePaths, payload.kind)
+    return { ok: true }
+  })
+
+  // ---------- Clipboard history ----------
+  ipcMain.handle(IPC.CLIPBOARD_LIST, () => clipboardSvc.list())
+  ipcMain.handle(IPC.CLIPBOARD_COPY, (_e, payload: { text: string }) => {
+    clipboardSvc.copy(payload.text)
+    return true
+  })
+
+  // ---------- System stats ----------
+  ipcMain.handle(IPC.SYSTEM_STATS, () => {
+    const total = totalmem()
+    const free = freemem()
+    return {
+      cpu: process.getCPUUsage().percentCPUUsage,
+      memUsed: total - free,
+      memTotal: total,
+      memPercent: total > 0 ? Math.round(((total - free) / total) * 100) : 0,
+      ip: localIp(),
+      platform: process.platform
+    }
+  })
+
+  // ---------- Weather ----------
+  ipcMain.handle(IPC.WEATHER_GET, (_e, payload: { city: string }) => weather.get(payload.city))
+
+  // ---------- Backup (数据安全) ----------
+  ipcMain.handle(IPC.BACKUP_CREATE_AUTO, () => backup.createAuto())
+  ipcMain.handle(IPC.BACKUP_CREATE_MANUAL, async () => {
+    const win = opts.getWindow()
+    const options = {
+      title: '选择备份保存位置',
+      properties: ['openDirectory', 'createDirectory'] as Array<'openDirectory' | 'createDirectory'>
+    }
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options)
+    if (result.canceled || result.filePaths.length === 0) return null
+    // Manual backups land in the user's chosen folder (never auto-pruned).
+    return new BackupService(db, result.filePaths[0]).createManual()
+  })
+
   return { indexer, watchedFolders, search, updater, notifyFilesChanged }
+}
+
+function localIp(): string {
+  const ifaces = networkInterfaces()
+  for (const name of Object.keys(ifaces)) {
+    for (const addr of ifaces[name] ?? []) {
+      if (addr.family === 'IPv4' && !addr.internal) return addr.address
+    }
+  }
+  return '—'
 }

@@ -36,6 +36,15 @@ export function nameOf(p: string): string {
   return path.basename(p)
 }
 
+/** Installer/setup bundles are treated as files, not apps. A `.msi` always
+ *  counts; other extensions only when the file name signals an installer. */
+const INSTALLER_HINTS = ['setup', 'install', '安装', '安装包', '新安装', '卸载', 'uninstall', 'uninst']
+export function isInstaller(p: string): boolean {
+  if (path.extname(p).toLowerCase() === '.msi') return true
+  const base = path.basename(p, path.extname(p)).toLowerCase()
+  return INSTALLER_HINTS.some((h) => base.includes(h))
+}
+
 export function extOf(p: string): string {
   const ext = path.extname(p).toLowerCase()
   return ext.startsWith('.') ? ext.slice(1) : ext

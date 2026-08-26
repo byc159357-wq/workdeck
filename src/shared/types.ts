@@ -3,6 +3,17 @@
  * Pure types only: no runtime imports, safe for both tsconfig projects.
  */
 
+/** Streaming updates pushed from the local Hermes agent to the renderer. */
+export type HermesStreamEvent =
+  | { type: 'session'; sessionId: string }
+  | { type: 'status'; status: string }
+  | { type: 'text'; text: string }
+  | { type: 'tool_call'; name: string; args: unknown }
+  | { type: 'tool_result'; name: string }
+  | { type: 'permission'; requestId: string; message: string; options: string[] }
+  | { type: 'done'; finalText: string }
+  | { type: 'error'; message: string }
+
 export interface Project {
   id: string
   name: string
@@ -47,7 +58,28 @@ export type Density = 'comfortable' | 'default' | 'compact'
 
 export type Wallpaper = 'none' | 'aurora' | 'dusk' | 'midnight' | 'porcelain' | 'dawn' | 'spring'
 
-export type WidgetKind = 'today' | 'clock' | 'tasks' | 'continue' | 'inbox' | 'recent-files'
+export type WidgetKind =
+  | 'today'
+  | 'clock'
+  | 'tasks'
+  | 'continue'
+  | 'inbox'
+  | 'recent-files'
+  | 'apps'
+  | 'images'
+  | 'docs'
+  | 'folders'
+  | 'videos'
+  | 'clipboard'
+  | 'sysmon'
+  | 'quote'
+  | 'weather'
+  | 'pomodoro'
+  | 'countdown'
+  | 'sticky'
+  | 'album'
+  | 'digest'
+  | 'flow'
 
 export interface LayoutItem {
   id: string
@@ -57,6 +89,10 @@ export interface LayoutItem {
   w: number
   h: number
   title?: string
+  /** Free-form per-card config (e.g. weather city, countdown target date,
+      pomodoro state, sticky note text). Kept out of the strict geometry
+      contract so layout logic ignores it while persistence round-trips it. */
+  meta?: Record<string, unknown>
 }
 
 export interface HomeLayout {
@@ -64,11 +100,67 @@ export interface HomeLayout {
   items: LayoutItem[]
 }
 
+export interface AppEntry {
+  id: string
+  name: string
+  path: string
+  icon?: string | null
+  source: 'system' | 'custom'
+  /** True when the entry is a folder (rendered with a folder glyph, click
+   *  opens it in Explorer). */
+  isDir?: boolean
+  /** For pinned entries, the box the user explicitly placed them in — they
+   *  always show there regardless of extension-based auto-classification. */
+  box?: BoxKind
+  /** `group` = a virtual folder (mobile-home-screen style) that holds other
+   *  entries; otherwise the entry is a launchable app/file/folder. */
+  kind?: 'app' | 'group'
+  /** Id of the `group` entry this item is kept inside. */
+  groupId?: string
+}
+
+/** The five auto-syncing desktop boxes (软件 / 图片 / 文件 / 文件夹 / 视频). */
+export type BoxKind = 'apps' | 'images' | 'docs' | 'folders' | 'videos'
+
+export interface SystemStats {
+  cpu: number
+  memUsed: number
+  memTotal: number
+  memPercent: number
+  ip: string
+  platform: string
+}
+
+export interface WeatherNow {
+  city: string
+  temp: number
+  humidity: number
+  windSpeed: number
+  code: number
+  text: string
+  daily: Array<{
+    date: string
+    code: number
+    text: string
+    tmax: number
+    tmin: number
+  }>
+}
+
 export interface Settings {
   'ui.density': Density
   'app.accentColor': string
   'app.theme': 'dark' | 'light'
   'app.wallpaper': Wallpaper
+  'app.openAtLogin': boolean
+}
+
+/** Result of creating a database backup snapshot. */
+export interface BackupResult {
+  file: string
+  size: number
+  tables: number
+  integrity: 'ok' | 'error'
 }
 
 export type ProjectPatch = Partial<
@@ -80,18 +172,46 @@ export interface WatchedFolder {
   path: string
   kind: 'desktop' | 'downloads' | 'screenshots' | 'custom'
   enabled: number
+  /** Optional friendly label for the folder, else derived from path basename. */
+  displayName?: string
 }
 
 export interface LibraryQueryInput {
   type?: string
   query?: string
-  sort?: 'mtime' | 'name' | 'size'
+  sort?: 'mtime' | 'name' | 'size' | 'recent' | 'popular'
   order?: 'desc' | 'asc'
+  /** Filter to files carrying exactly this tag. */
+  tag?: string
+  /** Filter to files whose Workspace 归属 is this project id, or 'unlinked'. */
+  project?: string
   limit?: number
 }
 
 export interface LibraryFile extends FileRow {
   projects: string[]
+  /** Times this file was opened (aggregated from open_log). */
+  openCount: number
+  /** ISO time of the most recent open, null when never opened. */
+  lastOpenedAt: string | null
+  /** Parsed copy of `tags_json`. */
+  tags: string[]
+}
+
+export interface RecommendQueryInput {
+  /** Seed file path — surface items frequently opened together with it. */
+  seedPath?: string
+  /** Scope / boost recommendations to files belonging to this project. */
+  projectId?: string
+  /** Paths to exclude from the result (e.g. files already on screen). */
+  excludePaths?: string[]
+  limit?: number
+}
+
+export interface RecommendedFile extends LibraryFile {
+  /** Human-readable "why we suggest this" label. */
+  reason: string
+  score: number
 }
 
 export interface MoveResult {
@@ -217,6 +337,7 @@ export type AiAction =
   | 'move_file'
   | 'summarize'
   | 'search'
+  | 'open_scenario'
 
 export interface AiIntent {
   action: AiAction
@@ -259,9 +380,125 @@ export interface AiSummaryResult {
   source: 'llm' | 'rules'
 }
 
+/** One entry in the “帮我准备工作” panel. */
+export interface PreparedItem {
+  path: string
+  name: string
+  kind: string
+  times: number
+  lastOpenedAt: string
+}
+
+export interface PrepareResult {
+  note: string
+  items: PreparedItem[]
+  source: 'llm' | 'rules'
+}
+
+/** One entry in the “习惯推荐” (proactive) panel. */
+export interface HabitItem {
+  path: string
+  name: string
+  kind: string
+  score: number
+  reason: string
+}
+
+export interface HabitSuggestResult {
+  /** e.g. "周四 上午" — describes the current time context. */
+  hourLabel: string
+  items: HabitItem[]
+}
+
 export interface ChatMsg {
   role: 'user' | 'assistant'
   content: string
+}
+
+/** One launchable entry inside a scenario preset (软件/图片/文件/文件夹/视频/数据文件). */
+export interface SceneItem {
+  kind: string
+  name: string
+  path: string
+}
+
+/** A saved scenario preset — a named batch of items to open together. */
+export interface ScenarioPreset {
+  id: string
+  name: string
+  description: string
+  items: SceneItem[]
+  /** 1 when the preset was auto-learned from open_log rather than user-saved. */
+  auto: number
+  createdAt: string
+  updatedAt: string
+}
+
+/** A behavior pattern mined from open_log, offered as a saveable preset. */
+export interface ScenarioSuggestion {
+  /** Concise human name (LLM-named, or derived from the top items as a fallback). */
+  name: string
+  items: SceneItem[]
+  /** Number of open sessions that produced this exact set. */
+  count: number
+  /** ISO time of the most recent session that produced it. */
+  lastAt: string
+}
+
+export interface EmailConfigInfo {
+  email: string
+  host: string
+  port: number
+  secure: boolean
+  hasAuth: boolean
+}
+
+export interface EmailAccountInfo extends EmailConfigInfo {
+  id: string
+}
+
+export interface EmailSaveInput {
+  /** When set and matching an existing account, updates it; otherwise creates a new account. */
+  id?: string
+  email: string
+  host: string
+  port: number
+  secure: boolean
+  authCode: string
+}
+
+export interface EmailTestResult {
+  ok: boolean
+  error?: string
+}
+
+export interface MailPreview {
+  uid: number
+  subject: string
+  from: string
+  date: string
+  unread: boolean
+}
+
+export interface MailDetailData {
+  uid: number
+  subject: string
+  from: string
+  date: string
+  text: string
+  html?: string
+}
+
+export interface MailDetailResult {
+  ok: boolean
+  mail?: MailDetailData
+  error?: string
+}
+
+export interface EmailInboxResult {
+  count: number
+  list: MailPreview[]
+  error?: string
 }
 
 /** The whitelisted surface exposed to the renderer via window.workdeck. */
@@ -291,6 +528,8 @@ export interface WorkdeckApi {
   library: {
     list: (q?: LibraryQueryInput) => Promise<LibraryFile[]>
     count: () => Promise<number>
+    tags: () => Promise<string[]>
+    recommend: (q?: RecommendQueryInput) => Promise<RecommendedFile[]>
   }
   task: {
     listByProject: (projectId: string) => Promise<TaskWithFiles[]>
@@ -334,6 +573,9 @@ export interface WorkdeckApi {
       projectId?: string | null
       noteId?: string | null
     }) => Promise<AiSummaryResult>
+    prepare: () => Promise<PrepareResult>
+    prepareOpen: (item: PreparedItem) => Promise<string>
+    habit: () => Promise<HabitSuggestResult>
     configGet: () => Promise<AiConfig>
     configSave: (input: {
       provider: AiProviderKind
@@ -348,9 +590,53 @@ export interface WorkdeckApi {
       apiKey?: string | null
     }) => Promise<{ ok: boolean; reply: string }>
   }
+  scenario: {
+    list: () => Promise<ScenarioPreset[]>
+    create: (input: {
+      name: string
+      description?: string
+      items: SceneItem[]
+    }) => Promise<ScenarioPreset>
+    update: (
+      id: string,
+      patch: { name?: string; description?: string; items?: SceneItem[] }
+    ) => Promise<ScenarioPreset>
+    remove: (id: string) => Promise<void>
+    renameWithAi: (id: string) => Promise<string>
+    learn: () => Promise<ScenarioSuggestion[]>
+    apply: (id: string) => Promise<{ ok: boolean; errors: string[] }>
+    /** Open a raw batch of items (used by the “补齐剩余项” flow). */
+    applyItems: (items: SceneItem[]) => Promise<{ ok: boolean; errors: string[] }>
+    /** After opening one scenario item, ask whether the rest of a saved scenario
+     *  is missing and worth offering. */
+    complete: (
+      path: string
+    ) => Promise<{ presetName: string; missing: SceneItem[] } | null>
+  }
   home: {
     getLayout: () => Promise<HomeLayout | null>
     saveLayout: (layout: HomeLayout) => Promise<void>
+  }
+  boxes: {
+    list: (kind: BoxKind) => Promise<AppEntry[]>
+    launch: (path: string, kind: BoxKind, name: string) => Promise<{ ok: boolean; error?: string }>
+    addPaths: (paths: string[], kind: BoxKind) => Promise<void>
+    remove: (id: string) => Promise<boolean>
+    createFolder: () => Promise<AppEntry | null>
+    pickAdd: (kind: BoxKind) => Promise<{ ok: boolean; error?: string } | null>
+    showInFolder: (path: string) => Promise<void>
+    trash: (path: string) => Promise<{ ok: boolean; error?: string }>
+    resolvePath: (file: unknown) => string
+  }
+  clipboard: {
+    list: () => Promise<string[]>
+    copy: (text: string) => Promise<void>
+  }
+  system: {
+    stats: () => Promise<SystemStats>
+  }
+  weather: {
+    get: (city: string) => Promise<WeatherNow | null>
   }
   update: {
     check: () => Promise<void>
@@ -358,16 +644,43 @@ export interface WorkdeckApi {
     install: () => Promise<void>
     status: () => Promise<UpdateStatus>
   }
+  backup: {
+    /** Manual backup: pick a destination folder, write a snapshot there. */
+    createManual: () => Promise<BackupResult | null>
+    /** Auto backup: write a snapshot into the app's default backup dir. */
+    createAuto: () => Promise<BackupResult>
+  }
   onUpdateStatus: (cb: (status: UpdateStatus) => void) => () => void
+  onFilesChanged: (cb: () => void) => () => void
+  onClipboardChanged: (cb: (entry: string) => void) => () => void
+  hermes: {
+    check: () => Promise<{ available: boolean; exe: string | null; agentInfo?: string | null }>
+    send: (text: string, opts?: { cwd?: string; reset?: boolean }) => Promise<string>
+    stop: () => Promise<void>
+    onEvent: (cb: (ev: HermesStreamEvent) => void) => () => void
+  }
   inbox: {
     list: () => Promise<FileRow[]>
     count: () => Promise<number>
     markHandled: (fileId: string) => Promise<void>
     markAll: () => Promise<void>
   }
+  email: {
+    list: () => Promise<EmailAccountInfo[]>
+    activeId: () => Promise<string | null>
+    info: () => Promise<EmailConfigInfo | null>
+    save: (input: EmailSaveInput) => Promise<void>
+    select: (id: string) => Promise<void>
+    remove: (id: string) => Promise<void>
+    clear: () => Promise<void>
+    test: (input: EmailSaveInput) => Promise<EmailTestResult>
+    inbox: () => Promise<EmailInboxResult>
+    get: (uid: number) => Promise<MailDetailResult>
+  }
   watched: {
     list: () => Promise<WatchedFolder[]>
     add: (path: string, kind: WatchedFolder['kind']) => Promise<void>
+    update: (id: string, patch: { displayName?: string }) => Promise<void>
     remove: (id: string) => Promise<void>
     scan: (folder: string) => Promise<unknown>
   }
@@ -388,5 +701,4 @@ export interface WorkdeckApi {
   app: {
     version: () => Promise<string>
   }
-  onFilesChanged: (cb: () => void) => () => void
 }
