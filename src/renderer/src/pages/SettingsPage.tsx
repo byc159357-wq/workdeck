@@ -3,6 +3,7 @@ import type { AiConfig, AiProviderKind, BackupResult, Density, EmailSaveInput, S
 import { LLM_PROVIDERS, findProvider, matchProviderByBaseUrl } from '../../../shared/llm-providers'
 import { useAppStore } from '../store'
 import { Button, EmptyState, Select } from '../components/ui'
+import { AgentProfilesCard } from './AgentProfilesCard'
 import { Plus, Trash, FileArrowUp, ArrowClockwise, DownloadSimple, Play, Sparkle, FloppyDisk, SignIn, XCircle, ShieldCheck, Envelope, CaretDown, Palette, FolderOpen, TestTube } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 
@@ -249,7 +250,12 @@ export function SettingsPage() {
           {section === 'email' && <EmailSettingsCard />}
 
           {/* —— AI 智能 —— */}
-          {section === 'ai' && <AiSettingsCard />}
+      {section === 'ai' && (
+        <>
+          <AiSettingsCard />
+          <AgentProfilesCard />
+        </>
+      )}
 
           {/* —— 数据与更新：备份自启 + 关于版本 —— */}
           {section === 'data' && (

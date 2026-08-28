@@ -370,6 +370,45 @@ export interface AiConfig {
   apiKey: string | null
 }
 
+/**
+ * One connectable external AI software in the agent hub.
+ * `'external'` = a live provider the panel can route to; `'pending'` = a
+ * future connector seat (Trae / WorkBuddy …) not yet wired.
+ */
+export interface AgentProviderInfo {
+  id: string
+  name: string
+  /** `'external'` 已接入可用；`'pending'` 待接入（占位席位）。 */
+  kind: 'external' | 'pending'
+  detail: string
+  /** For external providers: whether the backend is actually reachable/installed. */
+  available: boolean
+  note?: string
+}
+
+/** A user-registered, switchable OpenAI-compatible AI software profile. */
+export interface AgentProfile {
+  id: string
+  name: string
+  baseUrl: string
+  model: string
+  hasApiKey: boolean
+  updatedAt: number
+}
+
+/** A real model exposed by the connected AI software (e.g. Hermes ACP). */
+export interface AgentModelInfo {
+  id: string
+  name: string
+  description?: string
+}
+
+/** Model picker surfaced by the selected software, plus its current model. */
+export interface AgentModelList {
+  models: AgentModelInfo[]
+  currentModelId?: string | null
+}
+
 export interface AiQueryResult {
   intent: AiIntent | null
   source: 'llm' | 'rules'
@@ -653,10 +692,29 @@ export interface WorkdeckApi {
   onUpdateStatus: (cb: (status: UpdateStatus) => void) => () => void
   onFilesChanged: (cb: () => void) => () => void
   onClipboardChanged: (cb: (entry: string) => void) => () => void
+  agent: {
+    /** List connectable external AI software for the agent hub switcher. */
+    listProviders: () => Promise<AgentProviderInfo[]>
+    /** Real model roster + current model reported by the selected software. */
+    modelList: (opts?: { provider?: string }) => Promise<AgentModelList>
+    /** Send a prompt to the selected provider (defaults to hermes). */
+    send: (text: string, opts?: { provider?: string; cwd?: string; reset?: boolean; model?: string }) => Promise<string>
+    /** Stop the selected provider's current run. */
+    stop: (opts?: { provider?: string }) => Promise<unknown>
+    /** Streamed status / text / tool / permission events for the active run. */
+    onEvent: (cb: (ev: HermesStreamEvent) => void) => () => void
+    /** List registered OpenAI-compatible software profiles. */
+    profileList: () => Promise<AgentProfile[]>
+    /** Create/update a profile; returns the saved profile. */
+    profileSave: (input: { id?: string | null; name: string; baseUrl: string; model: string; apiKey?: string | null }) => Promise<AgentProfile>
+    /** Remove a profile and return the remaining list. */
+    profileRemove: (id: string) => Promise<AgentProfile[]>
+  }
   hermes: {
     check: () => Promise<{ available: boolean; exe: string | null; agentInfo?: string | null }>
     send: (text: string, opts?: { cwd?: string; reset?: boolean }) => Promise<string>
     stop: () => Promise<void>
+    respondPermission: (requestId: string, allow: boolean) => Promise<void>
     onEvent: (cb: (ev: HermesStreamEvent) => void) => () => void
   }
   inbox: {

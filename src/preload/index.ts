@@ -192,10 +192,29 @@ const api: WorkdeckApi = {
       ipcRenderer.removeListener(EVENTS.CLIPBOARD_CHANGED, listener)
     }
   },
+  agent: {
+    listProviders: () => ipcRenderer.invoke(IPC.AGENT_LIST_PROVIDERS),
+    modelList: (opts) => ipcRenderer.invoke(IPC.AGENT_MODEL_LIST, opts ?? {}),
+    send: (text, opts) =>
+      ipcRenderer.invoke(IPC.AGENT_SEND, { text, ...opts }),
+    stop: (opts) => ipcRenderer.invoke(IPC.AGENT_STOP, opts ?? {}),
+    profileList: () => ipcRenderer.invoke(IPC.AGENT_PROFILE_LIST),
+    profileSave: (input) => ipcRenderer.invoke(IPC.AGENT_PROFILE_SAVE, input),
+    profileRemove: (id) => ipcRenderer.invoke(IPC.AGENT_PROFILE_REMOVE, { id }),
+    onEvent: (cb) => {
+      const listener = (_e: unknown, ev: unknown) => cb(ev as never)
+      ipcRenderer.on(EVENTS.HERMES_EVENT, listener)
+      return () => {
+        ipcRenderer.removeListener(EVENTS.HERMES_EVENT, listener)
+      }
+    }
+  },
   hermes: {
     check: () => ipcRenderer.invoke(IPC.HERMES_CHECK),
     send: (text, opts) => ipcRenderer.invoke(IPC.HERMES_SEND, { text, ...opts }),
     stop: () => ipcRenderer.invoke(IPC.HERMES_STOP),
+    respondPermission: (requestId, allow) =>
+      ipcRenderer.invoke(IPC.HERMES_RESPOND_PERMISSION, { requestId, allow }),
     onEvent: (cb) => {
       const listener = (_e: unknown, ev: unknown) => cb(ev as never)
       ipcRenderer.on(EVENTS.HERMES_EVENT, listener)

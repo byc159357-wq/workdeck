@@ -60,6 +60,11 @@ export class OpenAiCompatClient {
     private fetcher: (url: string, init: RequestInit) => Promise<Response> = fetch
   ) {}
 
+  /** Configured model id — surfaced so the agent hub can list it. */
+  get model(): string {
+    return this.cfg.model
+  }
+
   /** Raw chat completion for arbitrary message sequences (multi-turn). */
   async chatRaw(messages: Array<{ role: string; content: string }>, temperature = 0.2): Promise<string> {
     return this.chat(messages, temperature)

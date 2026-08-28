@@ -55,6 +55,8 @@ import { BackupService } from '../services/backup.service'
 import {
   HermesAcpService
 } from '../services/hermes-acp.service'
+import { AgentHub, CompatibleHubProvider, HermesHubProvider } from '../services/agent-hub.service'
+import { AgentProfilesService, type AgentProfileSaveInput } from '../services/agent-profiles.service'
 import type { HermesStreamEvent } from '../../shared/types'
 
 export interface IpcServices {
@@ -141,6 +143,42 @@ export function registerIpc(
     if (w && !w.isDestroyed()) w.webContents.send(EVENTS.HERMES_EVENT, ev)
   })
 
+  // Agent hub: pluggable external AI software. Hermes + the Settings→AI quick
+  // OpenAI-compat connector are live; user-registered profiles (重）plus
+  // reserved Trae/WorkBuddy seats round out the roster.
+  const hub = new AgentHub()
+  const embedPush = (ev: HermesStreamEvent) => {
+    const w = opts.getWindow()
+    if (w && !w.isDestroyed()) w.webContents.send(EVENTS.HERMES_EVENT, ev)
+  }
+  hub.register(new HermesHubProvider(hermes))
+  hub.register(new CompatibleHubProvider(() => aiConfig.buildClient(), embedPush))
+
+  // User-registered OpenAI-compatible software (each an independent switcher entry).
+  const agentProfiles = new AgentProfilesService(db)
+  const PROFILE_PREFIX = 'agent-'
+  const registeredProfileIds = new Set<string>()
+  const syncProfileProviders = () => {
+    // Drop previously-registered dynamic providers, then rebuild from the DB so
+    // availability / roster always reflect the current profile list.
+    for (const id of registeredProfileIds) hub.unregister(id)
+    registeredProfileIds.clear()
+    for (const p of agentProfiles.list()) {
+      const providerId = PROFILE_PREFIX + p.id
+      registeredProfileIds.add(providerId)
+      hub.register(
+        new CompatibleHubProvider(
+          () => agentProfiles.buildClient(p.id),
+          embedPush,
+          { id: providerId, name: p.name, detail: `${p.baseUrl} · ${p.model || '默认模型'}` }
+        )
+      )
+    }
+  }
+
+  hub.register({ id: 'trae', name: 'Trae', kind: 'pending', detail: 'AI 编程 / UI 生成', note: '待接入', check: async () => false })
+  hub.register({ id: 'workbuddy', name: 'WorkBuddy', kind: 'pending', detail: 'AI 助手', note: '待接入', check: async () => false })
+
   // ---------- Hermes (local agent) ----------
   ipcMain.handle(IPC.HERMES_CHECK, () => hermes.check())
   ipcMain.handle(
@@ -149,6 +187,54 @@ export function registerIpc(
       hermes.send(payload.text, { cwd: payload.cwd, reset: payload.reset })
   )
   ipcMain.handle(IPC.HERMES_STOP, () => hermes.stop())
+  ipcMain.handle(
+    IPC.HERMES_RESPOND_PERMISSION,
+    (_e, p: { requestId: string; allow: boolean }) =>
+      p && hermes.respondPermission(p.requestId, Boolean(p.allow))
+  )
+
+  // ---------- Agent hub: connectable external AI software ----------
+  syncProfileProviders()
+  ipcMain.handle(IPC.AGENT_LIST_PROVIDERS, () => { syncProfileProviders(); return hub.list() })
+
+  // Real model picker from the selected (live) software — Hermes returns its
+  // full roster; OpenAI-compatible software returns its configured model.
+  ipcMain.handle(IPC.AGENT_MODEL_LIST, async (_e, payload: { provider?: string }) => {
+    const p = hub.get(payload?.provider ?? 'hermes')
+    return p?.listModels?.() ?? { models: [], currentModelId: null }
+  })
+
+  // Unified send/stop that routes to whichever provider the panel selected, so
+  // the switcher is real — each provider exposes the same send/stop surface.
+  ipcMain.handle(
+    IPC.AGENT_SEND,
+    (_e, payload: { text: string; provider?: string; cwd?: string; reset?: boolean; model?: string }) => {
+      syncProfileProviders()
+      const p = hub.get(payload?.provider ?? 'hermes')
+      if (!p?.send) throw new Error('该 AI 软件尚未接入')
+      return p.send(payload.text, { cwd: payload.cwd, reset: payload.reset, model: payload.model })
+    }
+  )
+  ipcMain.handle(
+    IPC.AGENT_STOP,
+    (_e, payload: { provider?: string }) => {
+      const p = hub.get(payload?.provider ?? 'hermes')
+      return p?.stop?.() ?? undefined
+    }
+  )
+
+  // Manage user-registered OpenAI-compatible software profiles.
+  ipcMain.handle(IPC.AGENT_PROFILE_LIST, () => agentProfiles.list())
+  ipcMain.handle(IPC.AGENT_PROFILE_SAVE, (_e, input: AgentProfileSaveInput) => {
+    const saved = agentProfiles.save(input)
+    syncProfileProviders()
+    return saved
+  })
+  ipcMain.handle(IPC.AGENT_PROFILE_REMOVE, (_e, payload: { id: string }) => {
+    agentProfiles.remove(payload.id)
+    syncProfileProviders()
+    return agentProfiles.list()
+  })
 
   // ---------- Projects ----------
   ipcMain.handle(IPC.PROJECT_LIST, () => projects.list())

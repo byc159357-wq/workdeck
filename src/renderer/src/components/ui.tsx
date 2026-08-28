@@ -152,6 +152,8 @@ export interface SelectOption {
   label: string
   value: string
   disabled?: boolean
+  /** Compact label shown on the closed trigger when the full label is long. */
+  shortLabel?: string
 }
 
 export function Select({
@@ -161,7 +163,8 @@ export function Select({
   placeholder = '请选择',
   disabled,
   style,
-  className
+  className,
+  menuMinWidth
 }: {
   value: string
   onChange: (value: string) => void
@@ -170,6 +173,8 @@ export function Select({
   disabled?: boolean
   style?: CSSProperties
   className?: string
+  /** Minimum open-menu width — use when item labels are much longer than the trigger. */
+  menuMinWidth?: number
 }) {
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState<{ left: number; top: number; width: number; opensUp: boolean } | null>(null)
@@ -189,8 +194,8 @@ export function Select({
     const spaceBelow = window.innerHeight - 12 - (r.bottom + 6)
     const opensUp = spaceBelow < Math.min(menuHeight, 220)
     const top = opensUp ? Math.max(12, r.top - 6 - menuHeight) : r.bottom + 6
-    const left = Math.max(8, Math.min(r.left, window.innerWidth - 8 - 220))
-    const width = Math.max(148, r.width)
+    const width = Math.max(148, menuMinWidth ?? 0, r.width)
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - 8 - width))
     setPos({ left, top, width, opensUp })
   }
 
@@ -235,7 +240,7 @@ export function Select({
         aria-expanded={open}
         onClick={() => (open ? setOpen(false) : openPanel())}
       >
-        <span className="dd-value">{selected ? selected.label : placeholder}</span>
+        <span className="dd-value">{selected ? selected.shortLabel ?? selected.label : placeholder}</span>
         <CaretDown size={14} weight="bold" className={`dd-caret ${open ? 'dd-caret-open' : ''}`} />
       </button>
 
